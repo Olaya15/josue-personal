@@ -1,0 +1,3 @@
+# JOSUE SYSTEM
+
+Presupuesto obligatorio: 0 MXN. Nunca contratar servicios de pago. Nunca incluir claves OpenAI, tokens ChatGPT, credenciales privadas ni datos personales en el repositorio. Solo clave publicable de Supabase en cliente; RLS obligatoria y verificada. Interfaz en español, móvil y escritorio. MVP: agenda diaria editable, actividades recurrentes, cumplimiento, notas diarias, historial, exportación y sincronización autenticada. RPG y módulos especializados quedan fuera del MVP. No penalizar descanso. Probar antes de publicar y documentar limitaciones. GitHub Pages gratuito. No destruir datos existentes sin autorización.

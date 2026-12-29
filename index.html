@@ -24,7 +24,7 @@
       <div class="coordinates">Disciplina <b>✦</b> Equilibrio <b>✦</b> Propósito</div>
     </div>
     <div class="access">
-      <form id="loginForm">
+      <form id="loginForm" class="authForm" method="post">
         <div class="eyebrow"><i data-icon="lock"></i> Acceso privado</div>
         <h2>Inicia sesión</h2>
         <p>Continúa con tu agenda personal.</p>
@@ -37,7 +37,33 @@
         </div>
         <button class="primary" type="submit" id="enter" disabled>Entrar <i data-icon="arrow"></i></button>
         <div id="loginError" role="alert"></div>
+        <div id="loginStatus" role="status"></div>
+        <button class="authLink" type="button" id="forgotPassword" disabled>¿Olvidaste tu contraseña?</button>
         <noscript>Activa JavaScript para iniciar sesión.</noscript>
+      </form>
+      <form id="recoveryForm" class="authForm" method="post" hidden>
+        <div class="eyebrow"><i data-icon="lock"></i> Acceso privado</div>
+        <h2>Recupera tu acceso</h2>
+        <p>Escribe el correo de tu cuenta para recibir un enlace de recuperación.</p>
+        <label for="recoveryEmail">Correo electrónico</label>
+        <input id="recoveryEmail" type="email" autocomplete="email" required autocapitalize="none" placeholder="tu@correo.com">
+        <button class="primary" id="sendRecovery" type="submit">Enviar enlace <i data-icon="arrow"></i></button>
+        <div id="recoveryStatus" role="status"></div>
+        <div id="recoveryError" role="alert"></div>
+        <button class="authLink" id="backToLogin" type="button">Volver al inicio de sesión</button>
+      </form>
+      <p id="checkingLink" role="status" hidden>Verificando el enlace…</p>
+      <form id="resetForm" class="authForm" method="post" hidden>
+        <div class="eyebrow"><i data-icon="lock"></i> Acceso privado</div>
+        <h2>Nueva contraseña</h2>
+        <p>Usa al menos 8 caracteres y una contraseña que no utilices en otro sitio.</p>
+        <label for="newPassword">Nueva contraseña</label>
+        <input id="newPassword" type="password" autocomplete="new-password" required minlength="8">
+        <label for="confirmPassword">Confirma tu contraseña</label>
+        <input id="confirmPassword" type="password" autocomplete="new-password" required minlength="8">
+        <button class="primary" id="savePassword" type="submit">Guardar contraseña</button>
+        <div id="resetError" role="alert"></div>
+        <button class="authLink" id="cancelReset" type="button">Cancelar</button>
       </form>
     </div>
   </section>

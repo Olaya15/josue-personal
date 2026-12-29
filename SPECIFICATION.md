@@ -1,4 +1,4 @@
-# JOSUE SYSTEM v0.1
+# Proyecto Ascenso v0.1
 
 Aplicación web personal en español, adaptable a móvil y escritorio, estética oscura con dorado. Presupuesto 0 MXN. GitHub Pages y Supabase gratuito. Sin OpenAI API ni tokens ChatGPT.
 

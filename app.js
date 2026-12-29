@@ -280,7 +280,7 @@ $('export').onclick = () =>
     if (owner !== store) return;
     const file = new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' });
     const link = el('a');
-    link.download = 'josue-system-' + now.day + '.json';
+    link.download = 'proyecto-ascenso-' + now.day + '.json';
     link.href = URL.createObjectURL(file);
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);

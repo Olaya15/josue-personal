@@ -1,13 +1,13 @@
 // Solo recursos públicos. No interceptar Supabase, credenciales, consultas o exportaciones.
 const prefix = 'josue-system:' + self.registration.scope + ':';
-const version = prefix + '0.2.3';
+const version = prefix + '0.2.4';
 const paths = [
   './',
   './index.html',
-  './style.css',
+  './style.css?v=24',
   './stats.css',
-  './horizon.svg',
-  './mark.svg',
+  './horizon.svg?v=24',
+  './mark.svg?v=7',
   './app.js',
   './client.js',
   './recovery.js',
@@ -24,7 +24,7 @@ const paths = [
 const files = new Set(paths.map((path) => new URL(path, self.registration.scope).href));
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(version).then((cache) => cache.addAll([...files])));
+  event.waitUntil(caches.open(version).then((cache) => cache.addAll([...files].map(url => new Request(url, { cache: "reload" })))));
 });
 self.addEventListener('activate', (event) => {
   event.waitUntil(
@@ -41,7 +41,7 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || !files.has(req.url) || req.headers.has('Authorization')) return;
   event.respondWith(
-    fetch(req).catch(async () => {
+    fetch(req, { cache: "no-cache" }).catch(async () => {
       const cache = await caches.open(version);
       return (await cache.match(req)) || Response.error();
     }),

@@ -1,2 +1,193 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10151d"><title>JOSUE SYSTEM</title><style>
-*{box-sizing:border-box}body{margin:0;background:#10151d;color:#eef0f3;font:16px system-ui,sans-serif}main{max-width:850px;margin:auto;padding:24px 16px}header{display:flex;justify-content:space-between;align-items:center;gap:12px}h1{font-size:28px;margin:6px 0}small,label{color:#b9c2cf}section{background:#1b2330;border:1px solid #344052;border-radius:16px;padding:20px;margin:16px 0}button,input,textarea,select{font:inherit;border:1px solid #526074;border-radius:9px;padding:11px;background:#111923;color:#eef0f3}button{cursor:pointer}button.primary{background:#d1b37a;color:#14171b;font-weight:700}input,textarea{max-width:100%}textarea{width:100%;min-height:110px}form,.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}form label{display:flex;flex-direction:column;gap:5px}fieldset{border:0;padding:0;margin:10px 0}fieldset label{display:inline-flex;align-items:center;margin:4px}article{border-top:1px solid #344052;padding:14px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap}article strong{flex:1;min-width:120px}progress{width:100%;accent-color:#d1b37a}#message{white-space:pre-wrap;color:#f2cf92;min-height:24px}button:disabled{opacity:.5;cursor:wait}[hidden]{display:none!important}a{color:#d1b37a}input[type=date]{color-scheme:dark}</style></head><body><main><header><div><small>PERSONAL OPERATING SYSTEM · 0.1</small><h1>JOSUE SYSTEM</h1></div><button id="logout" hidden>Cerrar sesión</button></header><p id="message" role="status" aria-live="polite"></p><section id="login"><h2>Acceso privado</h2><form id="loginForm"><label>Correo<input id="email" type="email" autocomplete="username" required></label><label>Contraseña<input id="password" type="password" autocomplete="current-password" required></label><button class="primary">Entrar</button></form><p><small>Usa la cuenta creada por el administrador en Supabase.</small></p></section><div id="app" hidden><section><div class="row"><button id="prev" aria-label="Día anterior">←</button><input type="date" id="day" aria-label="Fecha"><button id="next" aria-label="Día siguiente">→</button><button id="today">Hoy</button><button id="refresh">Actualizar</button></div><h2 id="score">Mi día</h2><progress id="progress" max="100" value="0"></progress><div id="tasks"></div></section><section><h2>Configurar rutina</h2><form id="activityForm"><label>Actividad<input id="title" maxlength="150" required></label><label>Inicio<input id="start" type="time" required></label><label>Fin (opcional)<input id="end" type="time"></label><fieldset id="weekdays"><legend>Días de la semana</legend></fieldset><button class="primary" id="saveActivity">Añadir actividad</button><button type="button" id="cancelEdit" hidden>Cancelar edición</button></form><div id="routine"></div></section><section><h2>Registro diario</h2><label for="notes">Reflexiones y observaciones</label><textarea id="notes" maxlength="20000"></textarea><button class="primary" id="saveNotes">Guardar registro</button></section><section><h2>Respaldo</h2><button id="export">Exportar registros JSON</button><p><small>El archivo contiene información privada. Guárdalo de forma segura.</small></p></section></div><footer><small>Disciplina · Conocimiento · Fuerza · Libertad</small></footer></main><script type="module" src="./app.js"></script></body></html>
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d121b">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://relebfpgeqyjwosfgino.supabase.co; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>JOSUE SYSTEM</title>
+  <link rel="icon" href="./mark.svg">
+  <link rel="apple-touch-icon" href="./icons/180.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./stats.css">
+</head>
+<body>
+  <section id="login">
+    <div class="landscape">
+      <div class="signature">
+        <img width="66" height="66" src="./mark.svg" alt="">
+        <h1>JOSUE SYSTEM</h1>
+        <span>Personal operating system</span>
+      </div>
+      <div class="coordinates">Disciplina <b>✦</b> Equilibrio <b>✦</b> Propósito</div>
+    </div>
+    <div class="access">
+      <form id="loginForm">
+        <div class="eyebrow"><i data-icon="lock"></i> Acceso privado</div>
+        <h2>Inicia sesión</h2>
+        <p>Continúa con tu agenda personal.</p>
+        <label for="email">Correo electrónico</label>
+        <input id="email" name="email" type="email" autocomplete="username" required placeholder="tu@correo.com" autocapitalize="none">
+        <label for="password">Contraseña</label>
+        <div class="field">
+          <input id="password" name="password" type="password" autocomplete="current-password" required placeholder="••••••••">
+          <button type="button" class="icon" id="reveal" aria-label="Mostrar contraseña" data-icon="eye"></button>
+        </div>
+        <button class="primary" type="submit" id="enter" disabled>Entrar <i data-icon="arrow"></i></button>
+        <div id="loginError" role="alert"></div>
+        <noscript>Activa JavaScript para iniciar sesión.</noscript>
+      </form>
+    </div>
+  </section>
+
+  <div id="app" hidden>
+    <aside>
+      <div class="brand"><img width="36" height="36" src="./mark.svg" alt=""> JOSUE <span>SYSTEM</span></div>
+      <nav aria-label="Secciones">
+        <button data-page="today"><i data-icon="sun"></i>Hoy</button>
+        <button data-page="week"><i data-icon="calendar"></i>Semana</button>
+        <button data-page="routine"><i data-icon="repeat"></i>Rutina</button>
+        <button data-page="stats"><i data-icon="chart"></i>Progreso</button>
+        <button data-page="journal"><i data-icon="book"></i>Diario</button>
+      </nav>
+      <div class="account">
+        <button id="profile" title="Editar nombre"><span id="avatar"></span><span id="name"></span></button>
+        <button class="icon" id="logout" aria-label="Cerrar sesión" title="Cerrar sesión" data-icon="logout"></button>
+      </div>
+    </aside>
+    <main>
+      <header>
+        <div>
+          <div class="eyebrow" id="sectionTag">Panel personal</div>
+          <h1 id="heading">Hoy</h1>
+        </div>
+        <div class="actions">
+          <button id="refresh" data-icon="refresh" class="icon" aria-label="Actualizar" title="Actualizar"></button>
+          <button id="addActivity" class="primary" aria-label="Nueva actividad"><i data-icon="plus"></i><span>Nueva actividad</span></button>
+        </div>
+      </header>
+      <div id="dateControls">
+        <button id="prev" class="icon" data-icon="left" aria-label="Anterior"></button>
+        <label class="date"><i data-icon="calendar"></i><span id="dateLabel"></span><input id="day" type="date" aria-label="Ir a fecha" min="1901-01-01" max="9998-12-31"></label>
+        <button id="next" class="icon" data-icon="right" aria-label="Siguiente"></button>
+        <button id="today">Hoy</button>
+      </div>
+      <div id="error" role="alert" hidden></div>
+      <p id="loading" role="status">Cargando tu agenda…</p>
+      <div id="pages" hidden>
+        <section id="todayPage">
+          <div class="hero">
+            <div>
+              <div class="eyebrow" id="summaryLabel"></div>
+              <h2 id="greeting"></h2>
+              <div id="summary"></div>
+            </div>
+            <div class="ring" id="ring">
+              <svg viewBox="0 0 120 120" aria-hidden="true">
+                <circle cx="60" cy="60" r="53"/>
+                <circle cx="60" cy="60" r="53" pathLength="100" id="arc"/>
+              </svg>
+              <strong id="percent"></strong>
+              <span>Avance</span>
+            </div>
+          </div>
+          <div class="columns">
+            <section class="panel agenda">
+              <div class="panelHead"><h2>Agenda</h2><span id="planned"></span></div>
+              <div id="tasks"></div>
+              <p class="caption" id="criteria"></p>
+            </section>
+            <div class="rail">
+              <section class="panel" id="upcoming"></section>
+              <section class="panel">
+                <div class="panelHead"><h3>Últimos 7 días</h3><button class="icon" id="openStats" aria-label="Ver progreso" data-icon="arrow"></button></div>
+                <div id="miniChart"></div>
+              </section>
+              <section class="panel">
+                <div class="panelHead"><h3>Nota del día</h3><button class="icon" id="openNotes" aria-label="Abrir diario" data-icon="edit"></button></div>
+                <button id="previewNote"></button>
+              </section>
+            </div>
+          </div>
+        </section>
+        <section id="weekPage" hidden>
+          <div class="panel" id="weekSummary"></div>
+          <div class="week" id="week"></div>
+        </section>
+        <section id="routinePage" hidden>
+          <div class="panel">
+            <div class="panelHead"><h2>Actividades</h2><button id="archived" class="secondary">Ver archivadas</button></div>
+            <p class="caption">Puedes cambiar los próximos días sin alterar lo que ya quedó registrado.</p>
+            <div id="routine"></div>
+          </div>
+        </section>
+        <section id="statsPage" hidden>
+          <div class="panel">
+            <div class="panelHead">
+              <h2 id="period"></h2>
+              <div class="switch" id="range">
+                <button data-days="7">7 días</button><button data-days="30">30 días</button><button data-days="month">Mes</button>
+              </div>
+            </div>
+            <div id="metrics"></div>
+            <div id="chart"></div>
+            <p class="caption" id="comparison"></p>
+            <div id="details"></div>
+          </div>
+          <div class="panel" id="pillars" hidden></div>
+          <details class="panel">
+            <summary>Cómo se calcula el avance</summary>
+            <p>Se suman las completadas y se dividen entre todas las actividades evaluables del periodo. Cada actividad cuenta una vez, aunque tenga varios pilares.</p>
+            <p>Hoy el resultado es provisional. Cuentan las completadas y las pendientes cuya hora de inicio ya llegó. En días anteriores cuentan las completadas y todas las pendientes registradas. Las omisiones y las fechas futuras quedan fuera.</p>
+            <p>Solo hay historial de días registrados. Un guion significa que no hay porcentaje calculable. Un 0 % indica que hubo actividades evaluables y ninguna se completó.</p>
+          </details>
+        </section>
+        <section id="journalPage" hidden>
+          <div class="panel">
+            <div class="panelHead"><h2>Nota del día</h2><small id="noteStatus" role="status"></small></div>
+            <textarea id="notes" aria-label="Reflexiones del día" maxlength="20000" placeholder="¿Qué quieres recordar de hoy?"></textarea>
+            <div class="panelHead"><small id="characters"></small><button class="primary" id="saveNotes">Guardar nota</button></div>
+            <p class="caption">Los borradores se conservan en esta pestaña hasta que los guardes o cierres la sesión.</p>
+          </div>
+          <div class="panel">
+            <h2>Respaldo personal</h2>
+            <p>Descarga tu historial, notas y rutinas en JSON. Incluye información privada. Guarda el archivo en un lugar seguro.</p>
+            <button id="export" class="secondary"><i data-icon="download"></i>Exportar registros</button>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+  <dialog id="editor" aria-labelledby="dialogTitle">
+    <form id="activityForm">
+      <div class="panelHead"><h2 id="dialogTitle">Nueva actividad</h2><button type="button" id="close" class="icon" aria-label="Cerrar" data-icon="x"></button></div>
+      <label>Actividad<input id="title" required maxlength="150" placeholder="Nombre de la actividad"></label>
+      <div class="pair">
+        <label>Inicio<input id="start" type="time" required></label>
+        <label>Fin (opcional)<input id="end" type="time"></label>
+      </div>
+      <fieldset><legend>Repetir los días</legend><div id="weekdays"></div></fieldset>
+      <div class="presets"><button type="button" data-week="1234567">Todos</button><button type="button" data-week="12345">Lun a vie</button><button type="button" data-week="67">Fin de semana</button></div>
+      <div id="extra" hidden>
+        <div class="pair"><label>Desde<input type="date" id="startDate"></label><label>Hasta<input type="date" id="endDate"></label></div>
+        <fieldset><legend>Pilares (opcional)</legend><div id="tags"></div></fieldset>
+      </div>
+      <p class="caption" id="editHint"></p>
+      <div id="editError" role="alert"></div>
+      <button id="saveActivity" class="primary">Guardar actividad</button>
+    </form>
+  </dialog>
+  <dialog id="personal">
+    <form id="nameForm">
+      <h2>Tu perfil</h2>
+      <label>Nombre para el saludo<input id="displayName" required maxlength="32" autocomplete="given-name"></label>
+      <div class="actions"><button class="secondary" type="button" id="cancelName">Cancelar</button><button class="primary">Guardar</button></div>
+      <div id="profileError" role="alert"></div>
+    </form>
+  </dialog>
+  <div id="message" role="status" hidden></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

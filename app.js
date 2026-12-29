@@ -1,21 +1,520 @@
-import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
-const db=createClient('https://relebfpgeqyjwosfgino.supabase.co','sb_publishable_q94fVMgTOApJH6a5-kYS0Q_zPNflUzl');
-const $=id=>document.getElementById(id);let user=null,activities=[],logs=[],editing=null,busy=false;
-const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Mexico_City',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-const msg=s=>{$('message').textContent=s};const check=r=>{if(r.error)throw r.error;return r.data};
-function el(tag,text){const n=document.createElement(tag);n.textContent=text;return n}
-function button(text,fn){const b=el('button',text);b.onclick=()=>run(fn);return b}
-async function run(fn){if(busy)return;busy=true;try{msg('');await fn()}catch(e){msg('No se pudo completar: '+e.message)}finally{busy=false}}
-function reset(){editing=null;$('activityForm').reset();$('saveActivity').textContent='Añadir actividad';$('cancelEdit').hidden=true;document.querySelectorAll('#weekdays input').forEach(x=>x.checked=true)}
-['L','M','X','J','V','S','D'].forEach((d,i)=>{const l=el('label',d);const c=document.createElement('input');c.type='checkbox';c.value=i+1;c.checked=true;l.prepend(c);$('weekdays').append(l)});
-function render(){const day=$('day').value;const weekday=new Date(day+'T12:00:00Z').getUTCDay()||7;const map=new Map(logs.map(l=>[l.activity_id,l]));const items=activities.filter(a=>(a.active&&a.weekdays.includes(weekday))||map.has(a.id)).sort((a,b)=>a.start_time.localeCompare(b.start_time));$('tasks').replaceChildren();let done=0,total=0;for(const a of items){const log=map.get(a.id);const status=log?.status||'pending';if(status!=='skipped')total++;if(status==='completed')done++;const row=el('article','');row.append(el('small',a.start_time.slice(0,5)),el('strong',log?.title_snapshot||a.title));const s=document.createElement('select');s.setAttribute('aria-label','Estado de '+a.title);for(const [v,t] of [['pending','Pendiente'],['completed','Completada'],['skipped','Omitida']]){const o=el('option',t);o.value=v;s.append(o)}s.value=status;s.onchange=()=>run(async()=>{try{check(await db.from('activity_logs').upsert({user_id:user.id,activity_id:a.id,day,status:s.value,title_snapshot:log?.title_snapshot||a.title},{onConflict:'user_id,activity_id,day'}));await load()}catch(e){s.value=status;throw e}});row.append(s);$('tasks').append(row)}$('score').textContent=total?Math.round(done/total*100)+'% · '+done+' de '+total:'Sin actividades evaluables';$('progress').value=total?done/total*100:0;if(!items.length)$('tasks').append(el('p','Añade una actividad a tu rutina.'));$('routine').replaceChildren();for(const a of activities.filter(a=>a.active)){const row=el('article','');row.append(el('strong',a.start_time.slice(0,5)+' · '+a.title),button('Editar',async()=>{editing=a.id;$('title').value=a.title;$('start').value=a.start_time.slice(0,5);$('end').value=a.end_time?.slice(0,5)||'';document.querySelectorAll('#weekdays input').forEach(x=>x.checked=a.weekdays.includes(+x.value));$('saveActivity').textContent='Guardar cambios';$('cancelEdit').hidden=false;$('title').focus()}),button('Archivar',async()=>{if(confirm('¿Archivar esta actividad? Sus registros guardados se conservan.')){check(await db.from('activities').update({active:false}).eq('id',a.id));await load()}}));$('routine').append(row)}}
-async function load(){if(!user)return;const day=$('day').value;const [a,l,n]=await Promise.all([db.from('activities').select('*').order('start_time'),db.from('activity_logs').select('*').eq('day',day),db.from('daily_logs').select('notes').eq('day',day).maybeSingle()]);activities=check(a);logs=check(l);$('notes').value=check(n)?.notes||'';render()}
-async function session(s){user=s?.user||null;$('login').hidden=!!user;$('app').hidden=!user;$('logout').hidden=!user;if(user){$('day').value=today();await load()}else{activities=[];logs=[];$('tasks').replaceChildren();$('routine').replaceChildren();$('notes').value='';reset()}}
-$('loginForm').onsubmit=e=>{e.preventDefault();run(async()=>{const data=check(await db.auth.signInWithPassword({email:$('email').value,password:$('password').value}));$('password').value='';await session(data.session)})};
-$('logout').onclick=()=>run(async()=>{check(await db.auth.signOut());await session(null)});
-$('activityForm').onsubmit=e=>{e.preventDefault();run(async()=>{const weekdays=[...document.querySelectorAll('#weekdays input:checked')].map(x=>+x.value);if(!weekdays.length)throw Error('Selecciona al menos un día');const data={user_id:user.id,title:$('title').value.trim(),start_time:$('start').value,end_time:$('end').value||null,weekdays};if(!data.title)throw Error('Escribe un título');if(data.end_time&&data.end_time<=data.start_time)throw Error('La hora final debe ser posterior al inicio');check(await (editing?db.from('activities').update(data).eq('id',editing):db.from('activities').insert(data)));reset();await load()})};
-$('cancelEdit').onclick=reset;$('saveNotes').onclick=()=>run(async()=>{check(await db.from('daily_logs').upsert({user_id:user.id,day:$('day').value,notes:$('notes').value,updated_at:new Date().toISOString()},{onConflict:'user_id,day'}));msg('Registro guardado')});
-function move(n){const d=new Date($('day').value+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);$('day').value=d.toISOString().slice(0,10);return load()}
-$('prev').onclick=()=>run(()=>move(-1));$('next').onclick=()=>run(()=>move(1));$('today').onclick=()=>run(async()=>{$('day').value=today();await load()});$('day').onchange=()=>run(load);$('refresh').onclick=()=>run(load);
-$('export').onclick=()=>run(async()=>{const data={version:1,exported_at:new Date().toISOString()};for(const t of ['profiles','schedule_templates','activities','activity_logs','daily_logs']){data[t]=[];for(let offset=0;;offset+=500){const rows=check(await db.from(t).select('*').order(t==='profiles'?'user_id':t==='daily_logs'?'day':t==='activity_logs'?'day':'id').range(offset,offset+499));data[t].push(...rows);if(rows.length<500)break}}const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='josue-system-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
-run(async()=>{const data=check(await db.auth.getSession());await session(data.session)});
+import { db } from './client.js';
+import { createStore } from './data.js';
+import { buildDay, mexicoNow, shift, weekStart } from './domain.js';
+import {
+  $,
+  icon,
+  el,
+  button,
+  format,
+  renderToday,
+  renderWeek,
+  renderRoutine,
+  pillars,
+  weekLabels,
+} from './ui.js';
+import { renderMini, renderStats } from './stats.js';
+
+const titles = { today: 'Hoy', week: 'Semana', routine: 'Mi rutina', stats: 'Progreso', journal: 'Diario' };
+let user, store, data, editing, toastTimer;
+let page = 'today',
+  range = '7',
+  archived = false,
+  loading = false;
+let day = mexicoNow().day,
+  now = mexicoNow(),
+  requestNumber = 0;
+const drafts = new Map();
+const writing = new Set();
+
+for (const node of document.querySelectorAll('[data-icon]')) node.append(icon(node.dataset.icon));
+
+function feedback(text) {
+  clearTimeout(toastTimer);
+  $('message').textContent = text;
+  $('message').hidden = !text;
+  if (text) toastTimer = setTimeout(() => feedback(''), 2500);
+}
+
+function error(text) {
+  $('error').hidden = !text;
+  $('error').textContent = text;
+  if (text) {
+    $('error').append(button('Actualizar', 'secondary', () => load()));
+    $('error').scrollIntoView({ block: 'nearest' });
+  }
+}
+
+function userName() {
+  const meta = user?.user_metadata;
+  return String(meta?.display_name || meta?.full_name || meta?.name || '')
+    .trim()
+    .split(/\s/)[0]
+    .slice(0, 32);
+}
+
+function header() {
+  $('avatar').textContent = userName().slice(0, 1).toUpperCase() || '•';
+  $('name').textContent = userName() || 'Mi perfil';
+  $('heading').textContent =
+    page === 'today' && day !== now.day ? (day < now.day ? 'Historial' : 'Agenda') : titles[page];
+  $('day').value = day;
+  $('today').disabled = day === now.day;
+  const short = { day: 'numeric', month: 'short', year: 'numeric' };
+  $('dateLabel').textContent =
+    page === 'week'
+      ? format(weekStart(day), { day: 'numeric', month: 'short' }) +
+        ' – ' +
+        format(shift(weekStart(day), 6), short)
+      : format(day, { weekday: 'short', ...short });
+  $('dateControls').hidden = page === 'routine';
+  $('addActivity').disabled = !data || loading || !!writing.size;
+  $('refresh').disabled = loading || !!writing.size;
+  $('loading').hidden = !loading;
+  $('pages').hidden = !data;
+  $('pages').inert = loading || writing.has('routine');
+  for (const b of document.querySelectorAll('[data-page]')) {
+    const active = b.dataset.page === page;
+    b.setAttribute('aria-current', active ? 'page' : 'false');
+    $(b.dataset.page + 'Page').hidden = !active;
+  }
+}
+
+function render() {
+  header();
+  if (!data) return;
+  const at = (d) => buildDay(d, data.activities, data.logs, now);
+  const note = drafts.get(day) ?? data.notes[day] ?? '';
+  switch (page) {
+    case 'today': {
+      const view = at(day);
+      renderToday(view, now, userName(), changeStatus, () => edit(), note);
+      renderMini(day, at, openDay);
+      view.items.forEach((item, i) => {
+        if (writing.has(item.day + '/' + item.activity_id)) {
+          for (const b of $('tasks').children[i].querySelectorAll('button')) b.disabled = true;
+        }
+      });
+      break;
+    }
+    case 'week':
+      renderWeek(day, at, openDay);
+      break;
+    case 'routine':
+      renderRoutine(data.activities, archived, edit, archive, () => edit());
+      break;
+    case 'stats':
+      renderStats(day, range, at, openDay);
+      break;
+    case 'journal':
+      if ($('notes').value !== note) $('notes').value = note;
+      noteStatus();
+      break;
+  }
+}
+
+async function load(target = day) {
+  if (!store || writing.size) {
+    $('day').value = day;
+    return feedback('Espera a que se guarden los cambios.');
+  }
+  if (!target || target < $('day').min || target > $('day').max) return header();
+  const request = ++requestNumber;
+  loading = true;
+  error('');
+  now = mexicoNow();
+  if (target !== day) data = null;
+  day = target;
+  render();
+  try {
+    const result = await store.load(shift(day, -65), shift(day, 35), now.day);
+    if (request === requestNumber) data = result;
+  } catch (e) {
+    if (request === requestNumber) error(e.message);
+  } finally {
+    if (request === requestNumber) {
+      loading = false;
+      render();
+    }
+  }
+}
+
+function navigate(name) {
+  page = name;
+  if (name === 'routine') archived = false;
+  render();
+  window.scrollTo(0, 0);
+}
+
+function openDay(date) {
+  if (writing.size) return feedback('Guardando cambios…');
+  page = 'today';
+  load(date);
+  window.scrollTo(0, 0);
+}
+
+for (const b of document.querySelectorAll('[data-page]')) {
+  b.onclick = () =>
+    b.dataset.page === 'today' && day !== mexicoNow().day
+      ? openDay(mexicoNow().day)
+      : navigate(b.dataset.page);
+}
+for (const b of document.querySelectorAll('[data-days]')) {
+  b.onclick = () => {
+    range = b.dataset.days;
+    render();
+  };
+}
+$('day').onchange = () => load($('day').value);
+function move(direction) {
+  if (page === 'stats' && range === 'month') {
+    const first = day.slice(0, 8) + '01';
+    return load(shift(first, direction < 0 ? -1 : 31).slice(0, 8) + '01');
+  }
+  const step = page === 'week' ? 7 : page === 'stats' ? Number(range) : 1;
+  return load(shift(day, direction * step));
+}
+$('prev').onclick = () => move(-1);
+$('next').onclick = () => move(1);
+$('today').onclick = () => load(mexicoNow().day);
+$('refresh').onclick = () => load();
+$('openNotes').onclick = $('previewNote').onclick = () => navigate('journal');
+$('openStats').onclick = () => navigate('stats');
+$('archived').onclick = () => {
+  archived = !archived;
+  render();
+};
+
+// Guard against late responses after sign-out and repeated taps while saving.
+async function write(key, operation, { rollback, alert, reload } = {}) {
+  if (loading || writing.has('routine') || (key === 'routine' && writing.size))
+    return feedback('Espera a que termine la sincronización.');
+  if (writing.has(key) || !store) return;
+  const owner = store;
+  writing.add(key);
+  header();
+  error('');
+  try {
+    const success = await operation(owner);
+    if (owner === store) {
+      feedback(success);
+      if (reload) {
+        writing.delete(key);
+        await load();
+      }
+    }
+  } catch (e) {
+    if (owner !== store) return;
+    rollback?.();
+    if (alert) $(alert).textContent = e.message;
+    else error(e.message);
+  } finally {
+    if (owner === store) {
+      writing.delete(key);
+      render();
+    }
+  }
+}
+
+function changeStatus(item, status) {
+  const row = data.logs.find((r) => r.activity_id === item.activity_id && r.day === item.day);
+  if (!row) return error('Actualiza para recuperar el registro de la actividad.');
+  const previous = row.status;
+  write(
+    item.day + '/' + item.activity_id,
+    async (owner) => {
+      row.status = status;
+      render();
+      await owner.setStatus(item.activity_id, item.day, status);
+      return 'Cambio guardado';
+    },
+    {
+      rollback: () => {
+        row.status = previous;
+      },
+    },
+  );
+}
+
+function noteStatus() {
+  const saving = writing.has('note');
+  $('noteStatus').textContent = saving
+    ? 'Guardando…'
+    : drafts.has(day)
+      ? 'Sin guardar'
+      : data.notes[day]
+        ? 'Guardada'
+        : '';
+  $('saveNotes').disabled = saving || !drafts.has(day) || loading;
+  $('characters').textContent = $('notes').value.length + ' / 20 000';
+}
+
+$('notes').oninput = () => {
+  const value = $('notes').value;
+  if (value === (data.notes[day] || '') && !writing.has('note')) drafts.delete(day);
+  else drafts.set(day, value);
+  noteStatus();
+};
+$('saveNotes').onclick = () =>
+  write('note', async (owner) => {
+    const text = $('notes').value;
+    noteStatus();
+    await owner.saveNote(day, text);
+    if (owner === store) {
+      data.notes[day] = text;
+      if (drafts.get(day) === text) drafts.delete(day);
+    }
+    return 'Nota guardada';
+  });
+window.addEventListener('beforeunload', (e) => {
+  if (drafts.size || writing.size) {
+    e.preventDefault();
+    e.returnValue = true;
+  }
+});
+
+$('export').onclick = () =>
+  write('export', async (owner) => {
+    const records = await owner.exportAll();
+    if (owner !== store) return;
+    const file = new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' });
+    const link = el('a');
+    link.download = 'josue-system-' + now.day + '.json';
+    link.href = URL.createObjectURL(file);
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    return 'Respaldo generado';
+  });
+
+function options(container, labels, values) {
+  $(container).replaceChildren(
+    ...labels.map((name, i) => {
+      const label = el('label');
+      const input = el('input');
+      input.type = 'checkbox';
+      input.value = values[i];
+      label.append(input, el('span', '', name));
+      return label;
+    }),
+  );
+}
+options('weekdays', weekLabels, [1, 2, 3, 4, 5, 6, 7]);
+options('tags', pillars, pillars);
+function select(container, values) {
+  for (const c of $(container).querySelectorAll('input')) c.checked = values.includes(c.value);
+}
+const selected = (id) => [...$(id).querySelectorAll('input:checked')].map((c) => c.value);
+for (const b of document.querySelectorAll('[data-week]'))
+  b.onclick = () => select('weekdays', b.dataset.week);
+
+function edit(a) {
+  if (loading || writing.size) return feedback('Espera a que termine la sincronización.');
+  editing = a?.id ?? null;
+  $('dialogTitle').textContent = a ? 'Editar actividad' : 'Nueva actividad';
+  $('editHint').textContent = a
+    ? 'Los cambios se aplican a las próximas fechas. Se conserva el registro de hoy.'
+    : 'Se repetirá en los días elegidos. Las fechas pasadas se mantienen intactas.';
+  $('editError').textContent = '';
+  $('title').value = a?.title || '';
+  $('start').value = a?.start_time?.slice(0, 5) || '';
+  $('end').value = a?.end_time?.slice(0, 5) || '';
+  select('weekdays', a?.weekdays.map(String) || '1234567');
+  $('extra').hidden = !data.extended;
+  $('startDate').value = a ? a.start_date || '' : day > now.day && page !== 'routine' ? day : now.day;
+  $('endDate').value = a?.end_date || '';
+  select('tags', a?.pillars || []);
+  $('editor').showModal();
+  $('editor').scrollTop = 0;
+  $('title').focus();
+}
+$('addActivity').onclick = () => edit();
+$('close').onclick = () => $('editor').close();
+$('activityForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const fields = {
+    title: $('title').value.trim(),
+    start_time: $('start').value,
+    end_time: $('end').value || null,
+    weekdays: selected('weekdays').map(Number),
+  };
+  if (data.extended)
+    Object.assign(fields, {
+      start_date: $('startDate').value || null,
+      end_date: $('endDate').value || null,
+      pillars: selected('tags'),
+    });
+  const warning = $('editError');
+  if (!fields.title) return (warning.textContent = 'Escribe un nombre para tu actividad.');
+  if (!fields.weekdays.length) return (warning.textContent = 'Selecciona al menos un día.');
+  if (fields.end_time && fields.end_time <= fields.start_time)
+    return (warning.textContent = 'El fin debe ser posterior al inicio.');
+  if (fields.end_date && fields.start_date && fields.end_date < fields.start_date)
+    return (warning.textContent = 'Revisa el intervalo de fechas.');
+  $('saveActivity').disabled = true;
+  await write(
+    'routine',
+    async (owner) => {
+      await owner.saveActivity(editing, fields);
+      if (owner === store) {
+        $('editor').close();
+        archived = false;
+      }
+      return 'Rutina guardada';
+    },
+    { alert: 'editError', reload: true },
+  );
+  $('saveActivity').disabled = false;
+};
+
+function archive(a) {
+  if (a.active && !confirm('¿Archivar esta actividad? Se conservan las fechas registradas, incluido hoy.'))
+    return;
+  write(
+    'routine',
+    async (owner) => {
+      await owner.setActive(a.id, !a.active);
+      return a.active ? 'Actividad archivada' : 'Actividad reactivada';
+    },
+    { reload: true },
+  );
+}
+
+$('profile').onclick = () => {
+  $('profileError').textContent = '';
+  $('displayName').value = userName();
+  $('personal').showModal();
+};
+$('cancelName').onclick = () => $('personal').close();
+$('nameForm').onsubmit = (e) => {
+  e.preventDefault();
+  write(
+    'profile',
+    async (owner) => {
+      const name = $('displayName').value.trim();
+      if (!name) throw new Error('Escribe un nombre.');
+      const result = await db.auth.updateUser({ data: { display_name: name } });
+      if (result.error) throw new Error('No se pudo guardar el nombre. Revisa tu sesión.');
+      if (owner === store) {
+        user = result.data.user;
+        $('personal').close();
+      }
+      return 'Nombre guardado';
+    },
+    { alert: 'profileError' },
+  );
+};
+
+function session(next) {
+  if (user?.id && user.id === next?.id) {
+    user = next;
+    header();
+    return;
+  }
+  ++requestNumber;
+  store = null;
+  data = null;
+  user = next;
+  writing.clear();
+  drafts.clear();
+  feedback('');
+  error('');
+  $('editor').close();
+  $('personal').close();
+  $('app').hidden = !user;
+  $('login').hidden = !!user;
+  $('activityForm').reset();
+  $('nameForm').reset();
+  $('loginForm').reset();
+  editing = null;
+  $('password').type = 'password';
+  $('reveal').setAttribute('aria-label', 'Mostrar contraseña');
+  $('loginError').textContent = '';
+  $('enter').disabled = false;
+  for (const id of ['notes', 'displayName', 'title']) $(id).value = '';
+  for (const id of [
+    'name',
+    'avatar',
+    'greeting',
+    'previewNote',
+    'tasks',
+    'week',
+    'routine',
+    'details',
+    'upcoming',
+    'chart',
+    'miniChart',
+    'pillars',
+    'metrics',
+    'weekSummary',
+    'comparison',
+    'summary',
+    'percent',
+  ])
+    $(id).replaceChildren();
+  if (user) {
+    page = 'today';
+    range = '7';
+    archived = false;
+    store = createStore(db, user.id);
+    load(mexicoNow().day);
+  }
+}
+
+$('reveal').onclick = () => {
+  const show = $('password').type === 'password';
+  $('password').type = show ? 'text' : 'password';
+  $('reveal').setAttribute('aria-label', show ? 'Ocultar contraseña' : 'Mostrar contraseña');
+};
+$('loginForm').onsubmit = async (e) => {
+  e.preventDefault();
+  $('enter').disabled = true;
+  $('loginError').textContent = '';
+  try {
+    const { error } = await db.auth.signInWithPassword({
+      email: $('email').value.trim(),
+      password: $('password').value,
+    });
+    if (error) throw error;
+  } catch (err) {
+    $('loginError').textContent =
+      err.code === 'invalid_credentials'
+        ? 'Revisa tu correo y contraseña.'
+        : 'No se pudo iniciar sesión. Comprueba tu conexión y vuelve a intentarlo.';
+  } finally {
+    $('password').value = '';
+    $('enter').disabled = false;
+  }
+};
+$('logout').onclick = async () => {
+  if (writing.size) return feedback('Espera a que se guarden los cambios.');
+  if (drafts.size && !confirm('Hay notas sin guardar. ¿Salir y descartar los borradores?')) return;
+  const result = await db.auth.signOut({ scope: 'local' });
+  if (result.error) error('No se pudo cerrar la sesión. Vuelve a intentarlo.');
+};
+db.auth.onAuthStateChange((event, current) => {
+  if (['INITIAL_SESSION', 'SIGNED_IN', 'SIGNED_OUT', 'USER_UPDATED'].includes(event)) {
+    session(current?.user);
+  }
+});
+
+function tick() {
+  if (!store || loading || writing.size || document.querySelector('dialog[open]')) return;
+  const clock = mexicoNow();
+  if (clock.day !== now.day) load(day === now.day ? clock.day : day);
+  else if (clock.time !== now.time) {
+    now = clock;
+    render();
+  }
+}
+setInterval(tick, 15000);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !store || loading || writing.size || document.querySelector('dialog[open]')) return;
+  tick();
+  if (!loading && !drafts.has(day)) load();
+});
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {
+    console.warn('Caché de recursos no disponible. La aplicación requiere conexión.');
+  });
+}

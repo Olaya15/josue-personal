@@ -1,2 +1,49 @@
-# josue-personal
-Personal Operating System — Daily Planner and Progress Tracker.
+# JOSUE SYSTEM
+
+Agenda personal en español para móvil y escritorio. Sitio estático en GitHub Pages, autenticación y sincronización con Supabase. Zona horaria de Ciudad de México. El MVP funciona con los planes gratuitos y no requiere servicios de IA.
+
+## Uso diario
+
+1. Inicia sesión con tu cuenta existente. Pulsa tu avatar para elegir el nombre del saludo.
+2. En **Rutina**, añade una actividad, su horario y los días en que se repite. Puedes editar, archivar y reactivar. Las instancias ya registradas se conservan.
+3. En **Hoy**, toca el cuadro para completar o desmarcar y el signo menos para omitir. Cada toque actualiza la pantalla y guarda el cambio. Si falla, se revierte el indicador y se muestra un aviso. Pulsa **Actualizar** para consultar el servidor.
+4. Abre **Semana** o toca una fecha de **Progreso** para consultar la agenda correspondiente. Las fechas futuras son una previsión.
+5. En **Diario**, guarda tu nota antes de salir. Puedes cambiar de sección o fecha sin perder el borrador. **Exportar registros** descarga las cinco tablas de la cuenta en JSON, sin incluir borradores. Protege ese archivo.
+6. En navegadores compatibles, usa **Añadir a pantalla de inicio**. Se necesita conexión para iniciar sesión, consultar y guardar registros.
+
+## Desarrollo y pruebas
+
+La raíz se sirve directamente. Para abrirla en un equipo con Python 3 usa `python3 -m http.server 3000 --bind 127.0.0.1`. El cliente empaquetado ya está en `vendor/`. El sitio se conecta al Supabase configurado en `client.js`. Usa cuentas de prueba autorizadas, pues iniciar sesión puede registrar actividades del día.
+
+Para reconstruir el cliente y ejecutar las pruebas locales usa Node 22 o posterior, npm, Python 3, Playwright para Python y Chromium en `/usr/bin/chromium`. Con el servidor anterior en marcha, ejecuta desde la raíz en otra terminal.
+
+```sh
+npm ci --ignore-scripts
+npm run build
+npm test
+npm run test:browser
+python3 tests/pwa.py
+```
+
+- `npm test` ejecuta las pruebas de dominio y acceso a datos, además de la migración en PostgreSQL local con PGlite y políticas sintéticas.
+- `tests/browser.py` usa Chromium, el cliente real y respuestas HTTP simuladas. Cubre errores, recarga, dos contextos, notas, exportación y vistas adaptables. `tests/pwa.py` revisa los recursos públicos y el arranque sin conexión. Ambas aceptan `BASE_URL` de un servidor de pruebas local.
+- `python3 tests/public_access.py` es una comprobación **externa** de solo lectura. Usa la clave publicable para consultar el registro público y comprobar con HEAD si hay filas visibles sin sesión. Una respuesta bloqueada por la red no demuestra aislamiento.
+
+## Decisiones y límites
+
+- Se mantienen HTML y módulos ES sin servidor propio. `app.js` coordina sesión y navegación, `ui.js` y `stats.js` presentan datos, `domain.js` calcula fechas y resultados y `data.js` concentra las consultas. Esbuild empaqueta únicamente el SDK de Supabase. Si cambias versiones, actualiza el paquete y sus licencias.
+- La rutina define la recurrencia. Al consultar el día actual se insertan las instancias pendientes que faltan en `activity_logs` con la clave única `(user_id, activity_id, day)`. En caso de conflicto se conserva la fila existente. Los checks solo modifican `status`. Las nuevas instancias usan `title_snapshot` y un objeto JSON identificado por `josue_snapshot: 1` en `activity_logs.notes` para fijar horas y pilares. Se respetan los textos previos y se dejan desconocidas las horas sin captura. El diario usa `daily_logs`, con clave única `(user_id, day)`.
+- No existe un proceso en segundo plano que cree historial de días sin abrir la aplicación. Las fechas pasadas presentan solo las instancias registradas, incluidas las de rutinas archivadas. El historial antiguo puede estar incompleto. El tiempo en agenda suma duraciones planificadas con hora final, salvo omisiones. No mide tiempo real.
+- Avance = completadas / evaluables. Hoy es provisional. Se cuentan las completadas y las pendientes que ya debían empezar, incluidas las antiguas sin hora conocida. En el pasado cuentan todas las completadas y pendientes registradas. Se excluyen omisiones y fechas futuras. Sin denominador se muestra un guion. Los periodos suman actividades, sin promediar porcentajes diarios ni duplicar actividades con varios pilares.
+- La sincronización se realiza al consultar, volver a la pestaña sin borradores pendientes o actualizar. Ante ediciones simultáneas de un mismo registro prevalece la última escritura. Los borradores permanecen en memoria por fecha y se borran al terminar la sesión. El navegador puede omitir el aviso de cierre, especialmente en móvil.
+- `sw.js` guarda únicamente recursos públicos de una lista cerrada. Prioriza la red y usa la copia local si falla. Incrementa la versión al publicar cambios, cierra las pestañas previas y vuelve a abrir para activar la actualización. No hay sincronización sin conexión. La sesión la conserva el SDK de Supabase en el origen web. No alojes aplicaciones de terceros en el mismo origen.
+
+## Antes de publicar
+
+1. En Supabase, revisa **Authentication → Sign In / Providers → Allow new users to sign up** y desactiva el registro público. No incluyas secretos ni claves administrativas en el sitio.
+2. Ejecuta [el informe de solo lectura](supabase/verify.sql) en el editor SQL. Comprueba columnas y tipos, índices únicos, RLS en las cinco tablas, roles y políticas de lectura y escritura por propietario con `auth.uid() = user_id`. Verifica también que un usuario no pueda enlazar sus registros con actividades ajenas. Los filtros del cliente son una protección adicional.
+3. El esquema inicial admite el seguimiento diario. Solo si el informe confirma compatibilidad y se desea habilitar los nueve pilares y límites de vigencia, revisa y aplica la [migración opcional](supabase/migrations/001_routine_options.sql) en una transacción. Abre una sesión nueva para detectar las columnas. No se cambian permisos ni políticas. Se puede definir una ocurrencia única haciendo coincidir inicio, fin y día de la semana.
+4. Ejecuta la comprobación pública. En un proyecto de prueba equivalente, verifica con dos cuentas independientes que cada una puede guardar y recargar su actividad y nota. Con el token de usuario gestionado por cada sesión, verifica por la API que leer o modificar filas de la otra devuelve cero filas o una denegación y que insertar a nombre de la otra falla. Confirma desde la cuenta propietaria que nada cambió. No uses datos personales para probar.
+5. Tras validar, integra la rama revisada en `main`. Pages sirve la raíz con HTTPS. Comprueba el despliegue, el inicio de sesión, los registros existentes y el respaldo desde un móvil. La integración del código no ejecuta SQL.
+
+La gestión avanzada de objetivos, RPG, frecuencia mensual, reprogramación entre fechas y reconciliación de cambios sin conexión quedan fuera de esta entrega.

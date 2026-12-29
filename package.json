@@ -1,0 +1,19 @@
+{
+  "name": "josue-system",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild sdk.js --bundle --format=esm --platform=browser --target=es2021 --supported:template-literal=false --minify --legal-comments=eof --outfile=vendor/supabase.js",
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "python3 tests/browser.py",
+    "start": "python3 -m http.server 3000 --bind 127.0.0.1"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.121.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "esbuild": "0.28.2"
+  }
+}

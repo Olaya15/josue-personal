@@ -1,0 +1,273 @@
+import { weekStart, shift, summarize } from './domain.js';
+
+export const $ = (id) => document.getElementById(id);
+export const weekLabels = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+export const pillars = [
+  'BODY',
+  'WEALTH',
+  'TECH',
+  'PRESENCE',
+  'LANGUAGES',
+  'MIND',
+  'DISCIPLINE',
+  'INNER SELF',
+  'ART',
+];
+
+const paths = {
+  sun: 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5 M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
+  lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2',
+  eye: 'M2 12Q12-3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  calendar: 'M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M8 14h2m4 0h2m-8 3h2',
+  repeat: 'M3 12V9a3 3 0 0 1 3-3h14m-4-4 4 4-4 4m5 2v3a3 3 0 0 1-3 3H4m4-4-4 4 4 4',
+  chart: 'M4 20v-6m5 6V8m6 12V11m5 9V3',
+  book: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+  logout: 'M10 4H4v16h6m-1-8h13m-5-5 5 5-5 5',
+  refresh: 'M20 4v6h-6m-10 10v-6h6M4 9a8.5 8.5 0 0 1 16 1M4 14a8.5 8.5 0 0 0 16 1',
+  arrow: 'M3 12h18m-7-7 7 7-7 7',
+  left: 'm15 6-6 6 6 6',
+  right: 'm9 6 6 6-6 6',
+  plus: 'M12 4v16M4 12h16',
+  x: 'M5 5l14 14M5 19 19 5',
+  edit: 'm4 16 12-12 4 4L8 20l-5 1zM13 7l4 4',
+  download: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+  check: 'm5 12 5 5 9-10',
+  skip: 'M5 12h14',
+  clock: 'M12 6v6l4 2m5-2a9 9 0 1 1-18 0 9 9 0 1 1 18 0',
+  archive: 'M3 4h18v4H3zM5 8v12h14V8m-9 4h4',
+};
+
+export function icon(name) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'glyph');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', paths[name]);
+  svg.append(path);
+  return svg;
+}
+
+export function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+export function button(label, cls, action, glyph) {
+  const b = el('button', cls);
+  b.type = 'button';
+  b.onclick = action;
+  if (glyph) {
+    b.append(icon(glyph));
+    b.title = label;
+    b.setAttribute('aria-label', label);
+  } else b.textContent = label;
+  return b;
+}
+
+export function format(day, options = { weekday: 'long', day: 'numeric', month: 'long' }) {
+  const date = new Date(day + 'T12:00:00Z');
+  const value = date.toLocaleDateString('es-MX', { ...options, timeZone: 'UTC' });
+  return value[0].toUpperCase() + value.slice(1);
+}
+
+const duration = (minutes) =>
+  [minutes >= 60 && Math.floor(minutes / 60) + ' h', minutes % 60 && (minutes % 60) + ' min']
+    .filter(Boolean)
+    .join(' ');
+const statuses = { completed: 'Completada', skipped: 'Omitida', pending: 'Pendiente' };
+const emptyText = {
+  future: 'Aún no hay actividades previstas.',
+  missing: 'No hay registros de esta fecha.',
+  rest: 'Día libre. Descansar también cuenta.',
+};
+
+function task(item, future, change) {
+  const { title, start_time, end_time, status, pillars } = item;
+  const row = el('article', 'task ' + status);
+  const time = el('div', 'time', start_time || '—');
+  if (end_time) time.append(el('small', '', end_time));
+  const info = el('div', 'taskName');
+  info.append(
+    el('strong', '', title),
+    el('small', '', [future ? 'Programada' : statuses[status], ...pillars].join(' · ')),
+  );
+  row.append(time, info);
+  if (!future) {
+    const done = status === 'completed',
+      skipped = status === 'skipped';
+    const skip = button(
+      (skipped ? 'Restaurar ' : 'Omitir ') + title,
+      'icon skip',
+      () => change(item, skipped ? 'pending' : 'skipped'),
+      skipped ? 'refresh' : 'skip',
+    );
+    const check = button(
+      (done ? 'Desmarcar ' : 'Completar ') + title,
+      'check',
+      () => change(item, done ? 'pending' : 'completed'),
+      'check',
+    );
+    skip.setAttribute('aria-pressed', skipped);
+    check.setAttribute('aria-pressed', done);
+    row.append(skip, check);
+  }
+  return row;
+}
+
+export function renderToday(data, now, name, change, add, note) {
+  const { day, items, kind, percent, done, pending, skipped, minutes } = data;
+  const today = day === now.day;
+  const future = day > now.day;
+  const greeting =
+    now.time < '12:00' ? 'Buenos días' : now.time < '19:00' ? 'Buenas tardes' : 'Buenas noches';
+  $('greeting').textContent = today ? greeting + (name ? ', ' + name : '') : format(day);
+  $('summaryLabel').textContent = today ? 'Avance provisional' : future ? 'Plan del día' : 'Historial';
+  $('summary').replaceChildren(
+    ...[
+      [done, 'Completadas'],
+      [pending, future ? 'Previstas' : 'Pendientes'],
+      [skipped, 'Omitidas'],
+    ].map(([n, text]) => {
+      const div = el('div');
+      div.append(el('strong', '', n), el('span', '', text));
+      return div;
+    }),
+  );
+  $('percent').textContent = percent == null ? '—' : percent + '%';
+  $('arc').style.strokeDasharray = (percent || 0) + ' 100';
+  $('planned').replaceChildren();
+  if (minutes) $('planned').append(icon('clock'), duration(minutes) + ' en agenda');
+  $('tasks').replaceChildren(...items.map((item) => task(item, future, change)));
+  if (!items.length) {
+    const empty = el('div', 'empty');
+    empty.append(icon('calendar'), el('p', '', emptyText[kind]));
+    if (today || future) empty.append(button('Configurar mi rutina', 'secondary', add));
+    $('tasks').append(empty);
+  }
+  $('criteria').textContent = !items.length
+    ? ''
+    : future
+      ? 'Vista previa de tu rutina. Puedes marcar las actividades cuando llegue el día.'
+      : kind === 'rest'
+        ? 'Las omisiones se excluyen del cálculo.'
+        : today
+          ? 'Cuentan las completadas y las pendientes cuya hora ya llegó. Usa − para omitir.'
+          : 'Solo se muestran las actividades registradas ese día.';
+  const next = items.find(
+    (i) => i.status === 'pending' && i.start_time && (!today || i.start_time >= now.time),
+  );
+  $('upcoming').replaceChildren(el('div', 'eyebrow', today ? 'A continuación' : 'Resumen'));
+  if (next && today) {
+    $('upcoming').append(
+      el('strong', '', next.title),
+      el('span', 'when', [next.start_time, next.end_time].filter(Boolean).join(' – ')),
+    );
+  } else {
+    const text = future
+      ? 'Agenda prevista'
+      : day < now.day
+        ? 'Día registrado'
+        : pending
+          ? 'Sin próximas actividades'
+          : done
+            ? 'Todo listo por hoy'
+            : 'Tiempo para ti';
+    $('upcoming').append(
+      el('strong', '', kind === 'missing' ? 'Sin registros' : text),
+      el(
+        'small',
+        '',
+        future
+          ? 'Las actividades futuras no afectan tu avance.'
+          : data.total
+            ? done + ' de ' + data.total + ' actividades evaluables completadas'
+            : 'Sin actividades evaluables',
+      ),
+    );
+  }
+  $('previewNote').textContent = note || 'Escribe una reflexión…';
+}
+
+export function renderWeek(day, at, onDay) {
+  const monday = weekStart(day);
+  const days = Array.from({ length: 7 }, (_, n) => at(shift(monday, n)));
+  const { total, done, percent } = summarize(days);
+  $('weekSummary').replaceChildren(
+    el('h2', '', total ? percent + '% de avance semanal' : 'Semana sin resultados'),
+    el(
+      'small',
+      '',
+      total
+        ? done + ' de ' + total + ' actividades evaluables completadas'
+        : 'Las fechas futuras no afectan tu avance.',
+    ),
+  );
+  $('week').replaceChildren(
+    ...days.map((d) => {
+      const card = button('', 'panel weekDay', () => onDay(d.day));
+      const heading = el('div', 'panelHead');
+      heading.append(
+        el('strong', '', format(d.day, { weekday: 'long', day: 'numeric', month: 'short' })),
+        el('span', 'when', d.percent == null ? '—' : d.percent + '%'),
+      );
+      card.append(heading);
+      for (const item of d.items) {
+        const row = el('div', 'weekItem ' + item.status);
+        row.append(el('small', '', item.start_time || '—'), el('span', '', item.title));
+        if (item.status !== 'pending') row.append(icon(item.status === 'completed' ? 'check' : 'skip'));
+        card.append(row);
+      }
+      if (!d.items.length) card.append(el('small', '', emptyText[d.kind]));
+      return card;
+    }),
+  );
+}
+
+export function renderRoutine(activities, archived, edit, archive, add) {
+  $('archived').textContent = archived ? 'Ver activas' : 'Ver archivadas';
+  const list = activities
+    .filter((a) => a.active !== archived)
+    .sort((a, b) => a.start_time.localeCompare(b.start_time));
+  $('routine').replaceChildren(
+    ...list.map((a) => {
+      const row = el('article', 'task');
+      const info = el('div', 'taskName');
+      const days =
+        a.weekdays.length === 7
+          ? 'Todos los días'
+          : weekLabels.filter((_, i) => a.weekdays.includes(i + 1)).join(' ');
+      const dates = [a.start_date, a.end_date].filter(Boolean).join(' – ');
+      info.append(
+        el('strong', '', a.title),
+        el('small', '', [days, dates, ...(a.pillars || [])].filter(Boolean).join(' · ')),
+      );
+      row.append(el('div', 'time', a.start_time.slice(0, 5)), info);
+      if (!archived) row.append(button('Editar ' + a.title, 'icon edit', () => edit(a), 'edit'));
+      row.append(
+        button(
+          (archived ? 'Reactivar ' : 'Archivar ') + a.title,
+          'icon archive',
+          () => archive(a),
+          archived ? 'refresh' : 'archive',
+        ),
+      );
+      return row;
+    }),
+  );
+  if (!list.length) {
+    const div = el('div', 'empty');
+    div.append(
+      el(
+        'p',
+        '',
+        archived ? 'Sin actividades archivadas.' : 'Elige una actividad y los días en que se repite.',
+      ),
+    );
+    if (!archived) div.append(button('Añadir actividad', 'secondary', add));
+    $('routine').append(div);
+  }
+}

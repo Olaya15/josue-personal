@@ -9,15 +9,22 @@ with sync_playwright() as pw:
     page = context.new_page()
     page.goto(BASE_URL)
     expect(page.locator("#enter")).to_be_enabled()
-    page.wait_for_function("navigator.serviceWorker.getRegistration().then(r => !!r?.active)", timeout=15000)
+    page.wait_for_function("""async () => {
+        const registration = await navigator.serviceWorker.getRegistration()
+        return registration?.active?.state === 'activated'
+    }""", timeout=15000)
     urls = page.evaluate("""async () => {
-        const cache = await caches.open((await caches.keys())[0])
+        const registration = await navigator.serviceWorker.ready
+        const keys = (await caches.keys()).filter(key => key.startsWith('josue-system:' + registration.scope + ':'))
+        if (keys.length !== 1) throw new Error('Se esperaba una sola caché de la aplicación')
+        const cache = await caches.open(keys[0])
         return (await cache.keys()).map(request => request.url)
     }""")
     files = ('', 'index.html', 'style.css', 'stats.css', 'horizon.svg', 'mark.svg', 'app.js',
-             'client.js', 'data.js', 'domain.js', 'ui.js', 'stats.js', 'vendor/supabase.js',
+             'client.js', 'recovery.js', 'data.js', 'domain.js', 'ui.js', 'stats.js', 'vendor/supabase.js',
              'manifest.webmanifest', 'icons/180.png', 'icons/192.png', 'icons/512.png')
-    assert set(urls) == {urljoin(BASE_URL, file) for file in files}
+    expected = {urljoin(BASE_URL, file) for file in files}
+    assert set(urls) == expected, f"Diferencia de recursos públicos: {set(urls) ^ expected}"
     manifest = page.request.get(urljoin(BASE_URL, 'manifest.webmanifest')).json()
     for entry in manifest['icons']:
         icon = page.request.get(urljoin(BASE_URL, entry['src'])).body()

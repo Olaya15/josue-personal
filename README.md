@@ -11,6 +11,12 @@ Agenda personal en español para móvil y escritorio. Sitio estático en GitHub 
 5. En **Diario**, guarda tu nota antes de salir. Puedes cambiar de sección o fecha sin perder el borrador. **Exportar registros** descarga las cinco tablas de la cuenta en JSON, sin incluir borradores. Protege ese archivo.
 6. En navegadores compatibles, usa **Añadir a pantalla de inicio**. Se necesita conexión para iniciar sesión, consultar y guardar registros.
 
+## Recuperar la contraseña
+
+En la pantalla de acceso, pulsa **¿Olvidaste tu contraseña?**, escribe el correo de tu cuenta y pulsa **Enviar enlace**. Abre el último correo de Supabase y elige una contraseña nueva de al menos ocho caracteres. Guarda el cambio y vuelve a iniciar sesión. No compartas el enlace de recuperación. Si venció o cerraste la pantalla antes de guardar, solicita otro.
+
+En Supabase, revisa **Authentication → URL Configuration → Redirect URLs**. La lista debe incluir la dirección completa `https://olaya15.github.io/josue-personal/`, con la barra final. El enlace predeterminado del correo de recuperación usa `{{ .ConfirmationURL }}`. No hace falta habilitar el registro público. El flujo usa el SDK de Supabase con una sesión temporal en memoria, separada de la agenda.
+
 ## Desarrollo y pruebas
 
 La raíz se sirve directamente. Para abrirla en un equipo con Python 3 usa `python3 -m http.server 3000 --bind 127.0.0.1`. El cliente empaquetado ya está en `vendor/`. El sitio se conecta al Supabase configurado en `client.js`. Usa cuentas de prueba autorizadas, pues iniciar sesión puede registrar actividades del día.
@@ -22,10 +28,12 @@ npm ci --ignore-scripts
 npm run build
 npm test
 npm run test:browser
+python3 tests/recovery.py
 python3 tests/pwa.py
 ```
 
 - `npm test` ejecuta las pruebas de dominio y acceso a datos, además de la migración en PostgreSQL local con PGlite y políticas sintéticas.
+- `tests/recovery.py` simula las respuestas de autenticación en Chromium. No envía correos, cambia cuentas reales ni comprueba la lista de redirecciones del proyecto.
 - `tests/browser.py` usa Chromium, el cliente real y respuestas HTTP simuladas. Cubre errores, recarga, dos contextos, notas, exportación y vistas adaptables. `tests/pwa.py` revisa los recursos públicos y el arranque sin conexión. Ambas aceptan `BASE_URL` de un servidor de pruebas local.
 - `python3 tests/public_access.py` es una comprobación **externa** de solo lectura. Usa la clave publicable para consultar el registro público y comprobar con HEAD si hay filas visibles sin sesión. Una respuesta bloqueada por la red no demuestra aislamiento.
 

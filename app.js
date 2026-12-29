@@ -1,4 +1,5 @@
 import { db } from './client.js';
+import { setupRecovery } from './recovery.js';
 import { createStore } from './data.js';
 import { buildDay, mexicoNow, shift, weekStart } from './domain.js';
 import {
@@ -430,6 +431,13 @@ function session(next) {
   $('reveal').setAttribute('aria-label', 'Mostrar contraseña');
   $('loginError').textContent = '';
   $('enter').disabled = false;
+  $('forgotPassword').disabled = false;
+  if (user) {
+    $('loginStatus').textContent = '';
+    $('recoveryForm').reset();
+    $('recoveryForm').hidden = true;
+    $('loginForm').hidden = false;
+  }
   for (const id of ['notes', 'displayName', 'title']) $(id).value = '';
   for (const id of [
     'name',
@@ -468,6 +476,8 @@ $('reveal').onclick = () => {
 $('loginForm').onsubmit = async (e) => {
   e.preventDefault();
   $('enter').disabled = true;
+  $('forgotPassword').disabled = true;
+  $('loginStatus').textContent = '';
   $('loginError').textContent = '';
   try {
     const { error } = await db.auth.signInWithPassword({
@@ -483,6 +493,7 @@ $('loginForm').onsubmit = async (e) => {
   } finally {
     $('password').value = '';
     $('enter').disabled = false;
+    $('forgotPassword').disabled = false;
   }
 };
 $('logout').onclick = async () => {
@@ -491,10 +502,12 @@ $('logout').onclick = async () => {
   const result = await db.auth.signOut({ scope: 'local' });
   if (result.error) error('No se pudo cerrar la sesión. Vuelve a intentarlo.');
 };
-db.auth.onAuthStateChange((event, current) => {
-  if (['INITIAL_SESSION', 'SIGNED_IN', 'SIGNED_OUT', 'USER_UPDATED'].includes(event)) {
-    session(current?.user);
-  }
+setupRecovery(() => {
+  db.auth.onAuthStateChange((event, current) => {
+    if (['INITIAL_SESSION', 'SIGNED_IN', 'SIGNED_OUT', 'USER_UPDATED'].includes(event)) {
+      session(current?.user);
+    }
+  });
 });
 
 function tick() {

@@ -20,7 +20,7 @@ with sync_playwright() as pw:
         const cache = await caches.open(keys[0])
         return (await cache.keys()).map(request => request.url)
     }""")
-    files = ('', 'index.html', 'style.css?v=25', 'stats.css', 'horizon.svg?v=24', 'horizon-static.svg', 'mark.svg?v=7', 'app.js',
+    files = ('', 'index.html', 'style.css?v=26', 'stats.css', 'horizon.svg?v=24', 'horizon-static.svg', 'mark.svg?v=7', 'app.js',
              'client.js', 'recovery.js', 'data.js', 'domain.js', 'ui.js', 'stats.js', 'vendor/supabase.js',
              'manifest.webmanifest', 'icons/180.png', 'icons/192.png', 'icons/512.png')
     expected = {urljoin(BASE_URL, file) for file in files}

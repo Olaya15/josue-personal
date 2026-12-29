@@ -1,4 +1,4 @@
-# JOSUE SYSTEM
+# Proyecto Ascenso
 
 Agenda personal en español para móvil y escritorio. Sitio estático en GitHub Pages, autenticación y sincronización con Supabase. Zona horaria de Ciudad de México. El MVP funciona con los planes gratuitos y no requiere servicios de IA.
 

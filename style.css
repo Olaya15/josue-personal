@@ -53,6 +53,7 @@ i { display:inline-flex }
 }
 .caption { font-size:.82rem; line-height:1.6; margin-top:14px }
 .caption:empty { display:none }
+.panelPhrase { color:var(--gold) }
 .actions,.panelHead,header,.account,.brand,#dateControls { display:flex; align-items:center; gap:10px }
 .panelHead,header,.account { justify-content:space-between }
 #login { min-height:100dvh; display:grid; grid-template-columns:1.22fr 1fr }

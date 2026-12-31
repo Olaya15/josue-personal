@@ -115,11 +115,12 @@ export function createStore(db, userId) {
 
   async function load(from, to, today) {
     const focus = await readGoals();
-    const agenda = await loadAgenda(from, to, today, !!focus.reviews);
+    const closed = new Set(focus.goals?.filter((g) => g.finished_on).map((g) => g.id));
+    const agenda = await loadAgenda(from, to, today, !!focus.reviews, closed);
     return { ...agenda, ...focus };
   }
 
-  async function loadAgenda(from, to, today, linked) {
+  async function loadAgenda(from, to, today, linked, closed) {
     const readLogs = () => read('activity_logs', '*', from, to);
     const [activities, logs, journal] = await Promise.all([
       readActivities(linked),
@@ -128,7 +129,12 @@ export function createStore(db, userId) {
     ]);
     const notes = Object.fromEntries(journal.map((row) => [row.day, row.notes ?? '']));
     if (from <= today && today <= to) {
-      const missing = snapshotRows(today, activities, logs, userId);
+      const missing = snapshotRows(
+        today,
+        activities.filter((a) => !closed.has(a.goal_id)),
+        logs,
+        userId,
+      );
       if (missing.length) {
         await request(
           db.from('activity_logs').upsert(missing, {
@@ -232,11 +238,14 @@ export function createStore(db, userId) {
     );
   }
 
-  function saveReview(goal_id, day, reflection) {
+  function saveReview(goal_id, day, reflection, photo) {
     return confirm(
       db
         .from('ascenso_reviews')
-        .upsert({ user_id: userId, goal_id, day, reflection }, { onConflict: 'user_id,goal_id,day' }),
+        .upsert(
+          { user_id: userId, goal_id, day, reflection, ...(photo !== undefined ? { photo } : {}) },
+          { onConflict: 'user_id,goal_id,day' },
+        ),
     );
   }
   function yearLogs(year, linked) {

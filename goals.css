@@ -138,3 +138,16 @@ dialog textarea { margin-top:6px; resize:vertical }
 #oldSchedule { display:grid; gap:12px }
 #oldDays { display:flex; gap:5px }
 #oldDays label { flex:1 }
+.reviewPhoto { display:block; width:100%; max-height:420px; object-fit:contain; margin:12px auto; border-radius:10px }
+#yearPage .annualCard { padding:14px 18px }
+.annualCard .heatmap { margin:10px 0 }
+.annualStats { gap:4px 14px; border-top:1px solid var(--line); padding-top:7px }
+.annualStats .yearChoice { border:0; padding:0; margin:0 0 0 auto; gap:8px }
+.annualStats .yearChoice span { width:auto; order:0; color:var(--muted) }
+@media(max-width:600px){
+ #yearPage .annualCard { padding:12px }
+ .annualStats { gap:5px 9px }
+ .annualStats small,.annualStats .yearChoice span { font-size:.72rem }
+ .annualStats .yearChoice { width:100%; justify-content:space-between }
+ .annualStats .yearChoice input { max-width:122px }
+}

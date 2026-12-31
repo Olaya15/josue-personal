@@ -66,3 +66,9 @@ python3 tests/pwa.py
 5. Tras validar, integra la rama revisada en `main`. Pages sirve la raíz con HTTPS. Comprueba el despliegue, el inicio de sesión, los registros existentes y el respaldo desde un móvil. La integración del código no ejecuta SQL.
 
 RPG, frecuencia mensual, reprogramación entre fechas y reconciliación de cambios sin conexión quedan fuera de esta entrega.
+
+## Revisiones y fotos
+
+Las horas se registran desde las actividades de Hoy. En Metas se guarda una reflexión diaria y se puede programar la siguiente revisión. Para adjuntar una foto por revisión, ejecuta [004_review_photos.sql](supabase/migrations/004_review_photos.sql) después de 003. La foto se comprime a JPEG en el dispositivo y se guarda con los mismos permisos que la reflexión. Reemplaza la anterior del día. Las fotos se descargan junto con las revisiones e integran el respaldo JSON, por lo que conviene protegerlo y vigilar el espacio del plan gratuito.
+
+En Rutina → Ver archivadas, las actividades de una meta lograda indican su origen. Reasignar cambia el vínculo de la rutina. Reutilizar crea una copia de una práctica antigua que estaba integrada en la propia meta. Reabrir la meta recupera su programación original, así que revisa posibles duplicados si creaste una copia.

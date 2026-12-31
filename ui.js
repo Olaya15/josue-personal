@@ -377,6 +377,10 @@ export function renderRoutine(activities, archived, edit, archive, add) {
       if (a.end_time) time.append(el('small', '', a.end_time.slice(0, 5)));
       if (a.legacy) time.append(el('small', '', duration(a.legacy.minutes)));
       row.append(time, info);
+      if (a.closed) {
+        row.append(button(a.legacy ? 'Reutilizar' : 'Reasignar', 'practiceLink', () => edit(a)));
+        return row;
+      }
       if (!archived) row.append(button('Editar ' + a.title, 'icon edit', () => edit(a), 'edit'));
       row.append(
         button(

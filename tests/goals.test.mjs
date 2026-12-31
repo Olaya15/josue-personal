@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { indexGoals, pace, practicesFor, annualSummary, calendarDates } from '../goals.js';
+import { indexGoals, practicesFor, annualSummary, calendarDates } from '../goals.js';
 
 const goal = {
   id: 'g',
@@ -20,12 +20,10 @@ const entries = [
   { goal_id: 'g', day: today, status: 'completed', actual_minutes: 30 },
 ];
 
-test('tiempo real, semana y ritmo hasta la fecha objetivo', () => {
+test('tiempo invertido, semana y prácticas anteriores', () => {
   const [g] = indexGoals([goal], entries, today);
   assert.equal(g.total, 120);
   assert.equal(g.week, 30);
-  assert.deepEqual(pace(g, today), { remaining: 180, required: 180, planned: 150 });
-  assert.equal(pace(g, '2024-01-16').required, null);
   assert.equal(practicesFor([g], '2024-01-03', today).length, 0);
   assert.equal(practicesFor([g], '2024-01-09', today)[0].status, 'pending');
   g.finished_on = today;
@@ -56,4 +54,24 @@ test('panorama bisiesto, descanso y días sin evidencia', () => {
   const empty = annualSummary(days, today, new Map());
   assert.equal(empty.percent, null);
   assert.equal(empty.missed, 0);
+});
+
+test('varias actividades suman en un día y la revisión nunca cierra la meta', () => {
+  const [g] = indexGoals(
+    [{ ...goal, weekdays: null, due_date: '2024-01-07' }],
+    [],
+    today,
+    [
+      { ...entries[0], activity_id: 'a' },
+      { ...entries[4], activity_id: 'a' },
+      { ...entries[4], activity_id: 'b' },
+      { ...entries[4], activity_id: 'c', status: 'pending' },
+    ],
+    [{ goal_id: 'g', day: '2024-01-07', reflection: 'Avancé' }],
+  );
+  assert.equal(g.total, 100);
+  assert.equal(g.daily.size, 2);
+  assert.equal(g.week, 60);
+  assert.equal(g.reviews[0].minutes, 40);
+  assert.equal(practicesFor([g], today, today).length, 0);
 });

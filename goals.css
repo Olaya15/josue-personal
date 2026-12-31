@@ -19,8 +19,7 @@
 .focusTrack { gap:3px; margin:18px 0 }
 .focusTrack ~ .panelHead { margin-top:12px; font-size:.85rem }
 .areaDot { width:9px; height:9px; border-radius:50% }
-.practicePlan,.pace { margin:6px 0; font-size:.85rem }
-.pace { color:var(--gold) }
+.practicePlan { margin:6px 0; font-size:.85rem }
 .goalControls { border-top:1px solid var(--line); display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:16px; padding-top:14px }
 .practiceLink { color:var(--gold); font-size:.85rem; padding:8px 0; min-height:36px }
 .practiceLink:hover { text-decoration:underline }
@@ -30,9 +29,6 @@
 .areaGrid .glyph { color:var(--accent) }
 .areaGrid button:hover,.areaGrid button[aria-pressed=true] { border-color:var(--accent) }
 dialog select { font:inherit; font-size:1rem; color:inherit; background:#101721; border:1px solid #354253; border-radius:10px; padding:12px; width:100%; margin-top:6px }
-#goalDays { display:flex; margin-top:8px; gap:5px }
-#goalDays label { flex:1 }
-#practiceSchedule:disabled { opacity:.7 }
 .panoramaLink { margin-top:12px }
 .panoramaLink .caption { margin:0 }
 .annualLegend,.annualStats,.yearChoice { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center }
@@ -81,3 +77,64 @@ dialog select { font:inherit; font-size:1rem; color:inherit; background:#101721;
   .goalName h3 { font-size:1rem }
   #goalEditor .pair { grid-template-columns:1fr }
 }
+
+nav [data-page=year] span:last-child { display:none }
+#dayClock {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:20px;
+  padding:16px 26px; margin-bottom:var(--gap);
+  background:radial-gradient(ellipse at top left,#233043,transparent 65%),var(--panel);
+}
+.dial {
+  position:relative; border-radius:50%; width:124px; aspect-ratio:1;
+  display:flex; align-items:center; justify-content:center; flex-direction:column;
+  background:radial-gradient(circle,#111b29 62%,transparent 63%),repeating-conic-gradient(#7d889a 0 1deg,transparent 1deg 15deg);
+}
+.dial svg { position:absolute; width:100%; height:100%; transform:rotate(-90deg); stroke-width:7; stroke:var(--gold); fill:none }
+.dial .track { stroke:#354255 }
+.dial .completed { stroke:var(--green) }
+.dial .missed { stroke:#ef9090 }
+.dial .skipped { stroke:var(--muted) }
+.dial .current { stroke:#ffda93; stroke-width:10 }
+.dial .elapsed { stroke:var(--gold); stroke-width:1 }
+.dial .hand { stroke:white; stroke-width:12 }
+.dial strong { font-size:1.38rem; font-variant-numeric:tabular-nums }
+.dial small { font-size:.6rem; letter-spacing:.16em }
+.clockInfo { overflow-wrap:anywhere; --accent:var(--gold) }
+.clockInfo h2 { margin:5px 0 }
+.clockInfo small { display:block }
+.clockBacklog { margin-top:6px; color:var(--gold) }
+.clockInfo .hourBar { height:3px; max-width:360px; margin:9px 0 4px }
+.clockActions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; max-width:290px }
+.clockActions .practiceLink { width:100%; padding:2px; min-height:30px }
+.clockActions .primary,.clockActions .secondary { padding:10px 14px; flex:auto }
+.task.missed small { color:#ef9090 }
+.reviewDue { color:var(--gold) }
+.invested { display:grid; grid-template-columns:1.2fr 1fr .85fr; gap:8px; padding:16px 0 }
+.invested strong { color:var(--accent); display:block; font-size:1.18rem }
+.reviewHistory { padding:12px 0; border-top:1px solid var(--line) }
+.reviewHistory summary { color:var(--gold); font-size:.88rem }
+.reviewHistory small { display:block; margin-top:14px; color:var(--accent) }
+.reviewHistory p,.startingPoint { font-size:.9rem; margin-top:6px; white-space:pre-wrap }
+dialog textarea { margin-top:6px; resize:vertical }
+#reviewTitle,#editHint { overflow-wrap:anywhere }
+@media(max-width:900px) {
+  nav [data-page=year] span:first-of-type { display:none }
+  nav [data-page=year] span:last-child { display:inline }
+}
+@media(max-width:680px),(min-width:901px) and (max-width:1040px) {
+  #dayClock { grid-template-columns:auto minmax(0,1fr); padding:16px; gap:12px }
+  .dial { width:92px }
+  .dial strong { font-size:1.06rem }
+  .clockInfo h2 { font-size:1.05rem }
+  .clockActions { grid-column:1/-1; max-width:none }
+  .invested strong { font-size:1rem }
+  .invested small { font-size:.72rem }
+}
+@media(max-width:410px) {
+  nav button { font-size:clamp(.55rem,2.65vw,.68rem) }
+}
+#dueReminder { display:flex; align-items:center; gap:12px; margin-bottom:var(--gap); background:#29272a; color:var(--gold); border:1px solid #655437; border-radius:14px; padding:8px 16px; font-size:.85rem; flex-wrap:wrap }
+#dueReminder span { min-width:125px; flex:1; overflow-wrap:anywhere }
+#oldSchedule { display:grid; gap:12px }
+#oldDays { display:flex; gap:5px }
+#oldDays label { flex:1 }

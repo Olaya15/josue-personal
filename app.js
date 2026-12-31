@@ -1,13 +1,14 @@
 import { db } from './client.js';
 import { setupRecovery } from './recovery.js';
 import { createStore } from './data.js';
-import { buildDay, mexicoNow, shift, weekStart } from './domain.js';
+import { buildDay, plannedMinutes, mexicoNow, shift, weekStart } from './domain.js';
 import {
   $,
   icon,
   el,
   button,
   format,
+  duration,
   renderToday,
   renderWeek,
   renderRoutine,
@@ -90,10 +91,7 @@ function header() {
   $('pages').inert = loading || writing.has('routine');
   for (const b of document.querySelectorAll('[data-page]')) {
     const active = b.dataset.page === page;
-    b.setAttribute(
-      'aria-current',
-      active || (page === 'year' && b.dataset.page === 'stats') ? 'page' : 'false',
-    );
+    b.setAttribute('aria-current', active ? 'page' : 'false');
     $(b.dataset.page + 'Page').hidden = !active;
   }
 }
@@ -103,12 +101,38 @@ function render() {
   if (!data) return;
   if (data.goalError && !loading && $('error').hidden)
     error('No se pudieron cargar las metas. ' + data.goalError);
-  const at = (d) => buildDay(d, data.activities, data.logs, now, practicesFor(data.focus, d, now.day));
+  const goalsById = new Map(data.focus.map((g) => [g.id, g]));
+  const activities = new Map(data.activities.map((a) => [a.id, a]));
+  const at = (d) => {
+    const view = buildDay(d, data.activities, data.logs, now, practicesFor(data.focus, d, now.day));
+    for (const item of view.items) {
+      if (item.goal) continue;
+      item.canMarkMissed = !!data.reviews;
+      const live = d >= now.day && item.status === 'pending';
+      const goal = goalsById.get(live ? activities.get(item.activity_id)?.goal_id : item.goal_id);
+      if (goal && (!live || stage(goal) === 'active') && (!goal.finished_on || d <= goal.finished_on))
+        item.linked = goal;
+    }
+    return view;
+  };
   const note = drafts.get(day) ?? data.notes[day] ?? '';
   switch (page) {
     case 'today': {
       const view = at(day);
       renderToday(view, now, userName(), changeStatus, () => edit(), note);
+      const reviewsDue = data.focus.filter(
+        (g) => stage(g) === 'active' && g.due_date <= now.day && !g.reviews.some((r) => r.day >= g.due_date),
+      );
+      const reminder = $('dueReminder');
+      reminder.hidden = day !== now.day || !reviewsDue.length || !data.reviews;
+      if (!reminder.hidden) {
+        const goal = reviewsDue[0];
+        reminder.replaceChildren(
+          icon('goals'),
+          el('span', '', 'Revisión pendiente · ' + goal.title),
+          button('Revisar avance', 'practiceLink', () => reviewGoal(goal)),
+        );
+      }
       renderMini(day, at, openDay);
       view.items.forEach((item, i) => {
         if (writing.has(item.day + '/' + item.activity_id)) {
@@ -122,6 +146,9 @@ function render() {
         year: () => openYear(),
         filter: filterGoals,
         log: recordPractice,
+        review: reviewGoal,
+        schedule: (g) => edit(null, g.id),
+        routine: () => navigate('routine'),
         edit: editGoal,
         transition: transitionGoal,
       });
@@ -137,9 +164,28 @@ function render() {
     case 'week':
       renderWeek(day, at, openDay);
       break;
-    case 'routine':
-      renderRoutine(data.activities, archived, edit, archive, () => edit());
+    case 'routine': {
+      const rows = data.activities.map((a) => {
+        const goal = goalsById.get(a.goal_id);
+        return {
+          ...a,
+          goalName: goal && (stage(goal) === 'active' ? goal.title : 'Meta lograda · Elige otra meta'),
+        };
+      });
+      for (const g of data.focus) {
+        if (!g.activity || stage(g) !== 'active') continue;
+        rows.push({
+          legacy: g,
+          active: g.practice_enabled !== false,
+          title: g.activity,
+          start_time: g.start_time,
+          weekdays: g.weekdays,
+          goalName: g.title,
+        });
+      }
+      renderRoutine(rows, archived, edit, archive, () => edit());
       break;
+    }
     case 'stats':
       renderStats(day, range, at, openDay);
       break;
@@ -164,12 +210,15 @@ async function load(target = day) {
   day = target;
   render();
   try {
-    const [result, yearLogs] = await Promise.all([
-      store.load(shift(day, -65), shift(day, 35), now.day),
-      page === 'year' ? store.yearLogs(year) : null,
-    ]);
+    const result = await store.load(shift(day, -65), shift(day, 35), now.day);
+    if (request !== requestNumber) return;
+    const yearLogs = page === 'year' ? await store.yearLogs(year, !!result.reviews) : null;
     if (request === requestNumber) {
-      data = { ...result, yearLogs, focus: indexGoals(result.goals, result.entries, now.day) };
+      data = {
+        ...result,
+        yearLogs,
+        focus: indexGoals(result.goals, result.entries, now.day, result.linkedLogs, result.reviews),
+      };
     }
   } catch (e) {
     if (request === requestNumber) error(e.message);
@@ -197,9 +246,11 @@ function openDay(date) {
 
 for (const b of document.querySelectorAll('[data-page]')) {
   b.onclick = () =>
-    b.dataset.page === 'today' && day !== mexicoNow().day
-      ? openDay(mexicoNow().day)
-      : navigate(b.dataset.page);
+    b.dataset.page === 'year'
+      ? openYear()
+      : b.dataset.page === 'today' && day !== mexicoNow().day
+        ? openDay(mexicoNow().day)
+        : navigate(b.dataset.page);
 }
 for (const b of document.querySelectorAll('[data-days]')) {
   b.onclick = () => {
@@ -258,8 +309,46 @@ async function write(key, operation, { rollback, alert, reload } = {}) {
   }
 }
 
+async function saveResult(owner, item, status, minutes) {
+  const goal = item.goal || item.linked;
+  // Update the local view only from the row returned by Supabase. A check
+  // needs one write even when the goal already spans several years.
+  if (item.goal) {
+    const saved = await owner.recordPractice(goal.id, item.day, status, minutes);
+    if (owner !== store) return;
+    data.entries = data.entries.filter((r) => r.day !== item.day || r.goal_id !== goal.id);
+    data.entries.push(saved);
+  } else {
+    const saved = await owner.setStatus(
+      item.activity_id,
+      item.day,
+      status === 'missed' ? 'pending' : status,
+      {
+        goal_id: goal?.id || null,
+        actual_minutes: minutes,
+        missed: status === 'missed',
+      },
+    );
+    if (owner !== store) return;
+    const matches = (r) => r.day === item.day && r.activity_id === item.activity_id;
+    data.logs = data.logs.map((r) => (matches(r) ? saved : r));
+    data.linkedLogs = data.linkedLogs.filter((r) => !matches(r));
+    if (saved.goal_id && saved.status === 'completed') data.linkedLogs.push(saved);
+  }
+  data.focus = indexGoals(data.goals, data.entries, now.day, data.linkedLogs, data.reviews);
+  return goal && minutes ? duration(minutes) + ' en esta actividad' : 'Registro guardado';
+}
+
 function changeStatus(item, status) {
-  if (item.goal) return recordPractice(item.goal, item.day, status === 'record' ? null : status);
+  const goal = item.goal || item.linked;
+  if (goal || data.reviews) {
+    const minutes = status === 'completed' && goal ? plannedMinutes(item) : 0;
+    if (status === 'record' || (goal && status === 'completed' && !minutes))
+      return recordPractice(goal, item.day, status === 'record' ? null : status, item);
+    return write('routine', (owner) => saveResult(owner, item, status, minutes));
+  }
+  if (data.goalError) return error('Actualiza las metas antes de registrar la actividad.');
+
   const row = data.logs.find((r) => r.activity_id === item.activity_id && r.day === item.day);
   if (!row) return error('Actualiza para recuperar el registro de la actividad.');
   const previous = row.status;
@@ -341,6 +430,7 @@ function options(container, labels, values) {
     }),
   );
 }
+options('oldDays', weekLabels, [1, 2, 3, 4, 5, 6, 7]);
 options('weekdays', weekLabels, [1, 2, 3, 4, 5, 6, 7]);
 options('tags', pillars, pillars);
 function select(container, values) {
@@ -374,6 +464,7 @@ function filterGoals(area, stage) {
 
 function editGoal(goal = null, area = goalFilter.area) {
   if (loading || writing.size || !data?.goals) return;
+  $('oldSchedule').hidden = $('oldSchedule').disabled = !!goal || !!data.reviews;
   selectedGoal = goal;
   $('goalForm').reset();
   $('goalError').textContent = '';
@@ -381,26 +472,22 @@ function editGoal(goal = null, area = goalFilter.area) {
   $('goalArea').value = goal?.area || area || '';
   $('goalArea').disabled = !!goal?.started_on;
   $('goalTitle').value = goal?.title || '';
-  $('goalHours').value = goal ? goal.target_minutes / 60 : '';
+  select('oldDays', ['1', '3', '5']);
+  $('pointLabel').hidden = !data.reviews;
+  $('startingPoint').value = goal?.starting_point || '';
   $('goalDue').min = goal ? '1901-01-01' : now.day;
-  $('goalDue').value = goal?.due_date || shift(now.day, 90);
-  $('goalActivity').value = goal?.activity || '';
-  $('goalTime').value = goal?.start_time.slice(0, 5) || '08:00';
-  $('goalMinutes').value = goal?.minutes || 30;
-  select('goalDays', goal?.weekdays.map(String) || ['1', '3', '5']);
-  $('practiceSchedule').disabled = !!goal?.started_on;
+  $('goalDue').value = goal?.due_date || '';
   $('goalStageLabel').hidden = !!goal;
   $('goalStage').value = goalFilter.stage === 'queued' ? 'queued' : 'active';
-  $('goalHint').textContent = goal?.started_on
-    ? 'El área y los días se conservan para respetar el historial. Puedes ajustar el horario, las horas y la fecha objetivo.'
-    : 'Una meta activa agrega su propia práctica a la agenda en los días elegidos. Elige Próxima para empezar después.';
+  $('goalHint').textContent =
+    'Ese día compararás tu avance. Tú decides cuándo cerrar la meta. El horario se configura en Rutina.';
   $('goalEditor').showModal();
   $('goalEditor').scrollTop = 0;
 }
 
 async function saveDialog(prefix, operation) {
   const dialog = $(prefix + 'Editor');
-  const submit = $(prefix === 'goal' ? 'saveGoal' : 'savePractice');
+  const submit = dialog.querySelector('.primary');
   submit.disabled = true;
   dialog.querySelector('.icon').disabled = true;
   await write(
@@ -410,7 +497,7 @@ async function saveDialog(prefix, operation) {
       if (owner === store) dialog.close();
       return text;
     },
-    { alert: prefix + 'Error', reload: true },
+    { alert: prefix + 'Error', reload: prefix !== 'practice' || !practice.item },
   );
   submit.disabled = false;
   dialog.querySelector('.icon').disabled = false;
@@ -421,7 +508,9 @@ function transitionGoal(goal) {
   if (
     finishing &&
     !confirm(
-      '¿Marcar «' + goal.title + '» como lograda? Se guardará el historial y terminará su programación.',
+      '¿Marcar «' +
+        goal.title +
+        '» como lograda? Tu historial se conserva. Las actividades vinculadas de la rutina dejarán de sumar tiempo a esta meta.',
     )
   )
     return;
@@ -442,24 +531,43 @@ function transitionGoal(goal) {
   );
 }
 
+function reviewGoal(goal) {
+  selectedGoal = goal;
+  $('reviewTitle').textContent = goal.title + ' · ' + duration(goal.total) + ' acumulados hasta hoy';
+  $('reflection').value = goal.reviews.find((r) => r.day === now.day)?.reflection || '';
+  $('reviewError').textContent = '';
+  $('reviewEditor').showModal();
+}
+$('reviewForm').onsubmit = (e) => {
+  e.preventDefault();
+  const reflection = $('reflection').value.trim();
+  if (!reflection) return ($('reviewError').textContent = 'Escribe tu avance.');
+  saveDialog('review', async (owner) => {
+    await owner.saveReview(selectedGoal.id, now.day, reflection);
+    return 'Revisión guardada';
+  });
+};
 function practiceFields() {
-  const show = $('practiceStatus').value === 'completed';
+  const show = !!practice.goal && $('practiceStatus').value === 'completed';
   $('actualLabel').hidden = !show;
   $('actualMinutes').disabled = !show;
-  $('practiceHint').textContent = show
-    ? 'Escribe el total de minutos de ese día. Al editarlo se reemplaza el valor anterior.'
-    : 'Este resultado deja el día sin minutos acumulados.';
+  $('practiceHint').textContent = !practice.goal
+    ? 'Se guardará el resultado en tu agenda.'
+    : show
+      ? 'Escribe los minutos de esta actividad. Al editarlo se reemplaza el valor anterior.'
+      : 'Esta actividad no sumará tiempo.';
 }
 
-function recordPractice(goal, date, status) {
+function recordPractice(goal, date, status, item = null) {
   if (loading || writing.size) return feedback('Espera a que termine la sincronización.');
-  const record = goal.records.get(date);
-  practice = { goal, date };
+  const record = item || goal.records.get(date);
+  practice = { goal, date, item };
   if (page === 'year') yearSelection = date;
-  $('practiceTitle').textContent = goal.activity + ' · ' + format(date, { dateStyle: 'medium' });
+  $('practiceTitle').textContent =
+    (item?.title || goal.activity) + ' · ' + format(date, { dateStyle: 'medium' });
   $('practiceError').textContent = '';
-  $('practiceStatus').value = status || record?.status || 'completed';
-  $('actualMinutes').value = record?.actual_minutes || goal.minutes;
+  $('practiceStatus').value = status || (record?.status === 'pending' ? null : record?.status) || 'completed';
+  $('actualMinutes').value = record?.actual_minutes || (item ? plannedMinutes(item) : goal?.minutes) || '';
   practiceFields();
   $('practiceEditor').showModal();
 }
@@ -467,10 +575,11 @@ function recordPractice(goal, date, status) {
 $('practiceStatus').onchange = practiceFields;
 $('practiceForm').onsubmit = (event) => {
   event.preventDefault();
-  const { goal, date } = practice;
+  const { goal, date, item } = practice;
   const status = $('practiceStatus').value;
-  const minutes = status === 'completed' ? Number($('actualMinutes').value) : 0;
+  const minutes = goal && status === 'completed' ? Number($('actualMinutes').value) : 0;
   saveDialog('practice', async (owner) => {
+    if (item) return saveResult(owner, item, status, minutes);
     await owner.recordPractice(goal.id, date, status, minutes);
     return 'Práctica actualizada';
   });
@@ -481,17 +590,22 @@ $('goalForm').onsubmit = (event) => {
   const fields = {
     area: $('goalArea').value,
     title: $('goalTitle').value.trim(),
-    activity: $('goalActivity').value.trim(),
-    target_minutes: Math.round(Number($('goalHours').value) * 60),
     due_date: $('goalDue').value,
-    minutes: Number($('goalMinutes').value),
-    start_time: $('goalTime').value,
-    weekdays: selected('goalDays').map(Number),
   };
-  if (!fields.title || !fields.activity || !fields.weekdays.length) {
-    $('goalError').textContent = 'Escribe una meta, una actividad y elige al menos un día.';
-    return;
+  if (data.reviews) fields.starting_point = $('startingPoint').value.trim() || null;
+  if (!selectedGoal && data.reviews) fields.practice_enabled = false;
+  if (!selectedGoal && !data.reviews) {
+    Object.assign(fields, {
+      target_minutes: Math.round(Number($('oldHours').value) * 60),
+      activity: $('oldActivity').value.trim(),
+      start_time: $('oldTime').value,
+      minutes: Number($('oldMinutes').value),
+      weekdays: selected('oldDays').map(Number),
+    });
+    if (!fields.activity || !fields.weekdays.length)
+      return ($('goalError').textContent = 'Escribe una actividad y elige al menos un día.');
   }
+  if (!fields.title) return ($('goalError').textContent = 'Escribe qué quieres lograr.');
   const id = selectedGoal?.id;
   if (!id) fields.started_on = $('goalStage').value === 'active' ? now.day : null;
   saveDialog('goal', async (owner) => {
@@ -503,7 +617,7 @@ $('goalForm').onsubmit = (event) => {
   });
 };
 
-for (const id of ['goalEditor', 'practiceEditor']) {
+for (const id of ['goalEditor', 'practiceEditor', 'reviewEditor']) {
   const dialog = $(id);
   dialog.querySelector('.icon').onclick = () => dialog.close();
   dialog.oncancel = (event) => {
@@ -512,13 +626,29 @@ for (const id of ['goalEditor', 'practiceEditor']) {
 }
 $('goalArea').append(new Option('Elige un área', ''));
 for (const [key, [name]] of Object.entries(areas)) $('goalArea').append(new Option(name, key));
-options('goalDays', weekLabels, [1, 2, 3, 4, 5, 6, 7]);
+
 $('openYear').onclick = () => openYear(Math.min(Number(day.slice(0, 4)), Number(now.day.slice(0, 4))));
 $('addGoal').onclick = () => editGoal();
 
-function edit(a) {
+let legacy;
+function edit(a, goalId = null) {
   if (loading || writing.size) return feedback('Espera a que termine la sincronización.');
   editing = a?.id ?? null;
+  legacy = a?.legacy;
+  $('linkLabel').hidden = !data.reviews || !!legacy;
+  const options = data.focus
+    .filter((g) => stage(g) === 'active')
+    .map((g) => new Option(areas[g.area][0] + ' · ' + g.title, g.id));
+  $('activityGoal').replaceChildren(new Option('Sin meta', ''), ...options);
+  $('activityGoal').value = goalId || a?.goal_id || '';
+  if (!$('activityGoal').value) $('activityGoal').value = '';
+  $('activityGoal').onchange = () => {
+    $('linkHint').hidden = !$('activityGoal').value;
+  };
+  $('activityGoal').onchange();
+  $('title').maxLength = legacy ? 100 : 150;
+  $('end').required = !!legacy;
+  $('endText').textContent = legacy ? 'Fin' : 'Fin (opcional)';
   $('dialogTitle').textContent = a ? 'Editar actividad' : 'Nueva actividad';
   $('editHint').textContent = a
     ? 'Los cambios se aplican a las próximas fechas. Se conserva el registro de hoy.'
@@ -527,8 +657,17 @@ function edit(a) {
   $('title').value = a?.title || '';
   $('start').value = a?.start_time?.slice(0, 5) || '';
   $('end').value = a?.end_time?.slice(0, 5) || '';
+  if (legacy) {
+    const [hour, minute] = $('start').value.split(':').map(Number);
+    const end = hour * 60 + minute + legacy.minutes;
+    $('end').value = [Math.floor(end / 60) % 24, end % 60].map((n) => String(n).padStart(2, '0')).join(':');
+    $('editHint').textContent =
+      'Actividad de ' +
+      legacy.title +
+      '. El horario se actualiza en tu agenda. Se conservan los minutos registrados.';
+  }
   select('weekdays', a?.weekdays.map(String) || '1234567');
-  $('extra').hidden = !data.extended;
+  $('extra').hidden = !data.extended || !!legacy;
   $('startDate').value = a ? a.start_date || '' : day > now.day && page !== 'routine' ? day : now.day;
   $('endDate').value = a?.end_date || '';
   select('tags', a?.pillars || []);
@@ -546,7 +685,8 @@ $('activityForm').onsubmit = async (e) => {
     end_time: $('end').value || null,
     weekdays: selected('weekdays').map(Number),
   };
-  if (data.extended)
+  if (data.reviews && !legacy) fields.goal_id = $('activityGoal').value || null;
+  if (data.extended && !legacy)
     Object.assign(fields, {
       start_date: $('startDate').value || null,
       end_date: $('endDate').value || null,
@@ -555,7 +695,7 @@ $('activityForm').onsubmit = async (e) => {
   const warning = $('editError');
   if (!fields.title) return (warning.textContent = 'Escribe un nombre para tu actividad.');
   if (!fields.weekdays.length) return (warning.textContent = 'Selecciona al menos un día.');
-  if (fields.end_time && fields.end_time <= fields.start_time)
+  if (!legacy && fields.end_time && fields.end_time <= fields.start_time)
     return (warning.textContent = 'El fin debe ser posterior al inicio.');
   if (fields.end_date && fields.start_date && fields.end_date < fields.start_date)
     return (warning.textContent = 'Revisa el intervalo de fechas.');
@@ -563,7 +703,16 @@ $('activityForm').onsubmit = async (e) => {
   await write(
     'routine',
     async (owner) => {
-      await owner.saveActivity(editing, fields);
+      if (legacy) {
+        const minutes = plannedMinutes(fields);
+        if (!minutes) throw new Error('El fin debe ser posterior al inicio dentro del mismo día.');
+        await owner.saveGoal(legacy.id, {
+          activity: fields.title,
+          weekdays: fields.weekdays,
+          start_time: fields.start_time,
+          minutes,
+        });
+      } else await owner.saveActivity(editing, fields);
       if (owner === store) {
         $('editor').close();
         archived = false;
@@ -576,12 +725,14 @@ $('activityForm').onsubmit = async (e) => {
 };
 
 function archive(a) {
+  if (a.legacy && !data.reviews) return feedback('Falta aplicar la actualización 003 en Supabase.');
   if (a.active && !confirm('¿Archivar esta actividad? Se conservan las fechas registradas, incluido hoy.'))
     return;
   write(
     'routine',
     async (owner) => {
-      await owner.setActive(a.id, !a.active);
+      if (a.legacy) await owner.saveGoal(a.legacy.id, { practice_enabled: !a.active });
+      else await owner.setActive(a.id, !a.active);
       return a.active ? 'Actividad archivada' : 'Actividad reactivada';
     },
     { reload: true },
@@ -625,9 +776,10 @@ function session(next) {
   user = next;
   writing.clear();
   drafts.clear();
-  practice = selectedGoal = null;
+  practice = selectedGoal = legacy = null;
+  $('activityGoal').replaceChildren();
   goalFilter = { area: null, stage: 'active' };
-  for (const id of ['goalEditor', 'practiceEditor']) {
+  for (const id of ['goalEditor', 'practiceEditor', 'reviewEditor']) {
     $(id).close();
     $(id).querySelector('form').reset();
   }
@@ -658,6 +810,11 @@ function session(next) {
   for (const id of [
     'name',
     'avatar',
+    'dueReminder',
+    'reviewTitle',
+    'reviewError',
+    'dayClock',
+    'editHint',
     'greeting',
     'previewNote',
     'tasks',

@@ -176,7 +176,10 @@ export function renderStats(day, range, at, onDay) {
   const metrics = [
     ['Avance', pct(totals.percent)],
     ['Completadas', totals.done],
-    ['Pendientes', totals.pending],
+    [
+      'Sin completar',
+      totals.pending + days.reduce((n, d) => n + d.items.filter((i) => i.status === 'missed').length, 0),
+    ],
     ['Omitidas', totals.skipped],
   ];
   $('metrics').replaceChildren(

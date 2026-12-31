@@ -1,4 +1,4 @@
-import { weekStart, shift, summarize } from './domain.js';
+import { dayClock, plannedMinutes, weekStart, shift, summarize } from './domain.js';
 
 export const $ = (id) => document.getElementById(id);
 export const weekLabels = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
@@ -98,6 +98,7 @@ const emptyText = {
 
 function task(item, future, change) {
   const { title, start_time, end_time, status, pillars } = item;
+  const goal = item.goal || item.linked;
   const row = el('article', 'task ' + status);
   const time = el('div', 'time', start_time || '—');
   if (end_time) time.append(el('small', '', end_time));
@@ -107,11 +108,15 @@ function task(item, future, change) {
     el(
       'small',
       '',
-      [future ? 'Programada' : statuses[status], ...(item.goal ? [item.goal.title] : pillars)].join(' · '),
+      [future ? 'Programada' : statuses[status], ...(goal ? [goal.title] : pillars)].join(' · '),
     ),
   );
-  if (item.goal && !future) {
-    const label = item.actual_minutes ? duration(item.actual_minutes) + ' · Editar' : 'Registrar práctica';
+  if ((goal || item.canMarkMissed) && !future) {
+    const label = item.actual_minutes
+      ? duration(item.actual_minutes) + ' · Editar'
+      : goal
+        ? 'Registrar práctica'
+        : 'Cambiar resultado';
     info.append(button(label, 'practiceLink', () => change(item, 'record')));
   }
   row.append(time, info);
@@ -137,18 +142,119 @@ function task(item, future, change) {
   return row;
 }
 
+function dial({ slots, minute, current }, time) {
+  const face = el('div', 'dial');
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 120 120');
+  svg.setAttribute('aria-hidden', 'true');
+  function circle(cls, r, start, length) {
+    const arc = document.createElementNS(ns, 'circle');
+    for (const [attr, val] of Object.entries({
+      class: cls,
+      r,
+      cx: 60,
+      cy: 60,
+      pathLength: 1440,
+      'stroke-dasharray': length + ' 1440',
+      'stroke-dashoffset': -start,
+    })) {
+      arc.setAttribute(attr, val);
+    }
+    svg.append(arc);
+  }
+  circle('track', 48, 0, 1440);
+  for (const slot of slots) {
+    const { item, start, end } = slot;
+    circle(
+      slot === current ? 'current' : item.status,
+      48,
+      start,
+      Math.max(4, plannedMinutes(item) ? end - start : 4),
+    );
+  }
+  circle('elapsed', 40, 0, minute);
+  circle('hand', 48, minute - 2, 4);
+  face.append(svg, el('strong', '', time), el('small', '', 'CDMX'));
+  return face;
+}
+
+function renderClock(items, now, change, add) {
+  const clock = dayClock(items, now.time);
+  const { current, next, past, minute } = clock;
+  const slot = current || next || past.at(-1);
+  const panel = $('dayClock');
+  const info = el('div', 'clockInfo');
+  panel.replaceChildren(dial(clock, now.time), info);
+  const actions = el('div', 'clockActions');
+  const label = current
+    ? 'Ahora'
+    : next
+      ? 'En ' + duration(next.start - minute)
+      : slot
+        ? 'Por registrar'
+        : 'Reloj del día';
+  info.append(el('div', 'eyebrow', label));
+  if (!slot) {
+    const pending = items.some((i) => i.status === 'pending');
+    info.append(
+      el(
+        'h2',
+        '',
+        pending ? 'Quedan actividades sin horario' : items.length ? 'Día registrado' : 'Sin actividades hoy',
+      ),
+    );
+    if (!items.length) actions.append(button('Añadir actividad', 'secondary', add));
+  } else {
+    const { item, start, end } = slot;
+    const goal = item.goal || item.linked;
+    const period = plannedMinutes(item)
+      ? item.start_time +
+        ' – ' +
+        String(Math.floor(end / 60)).padStart(2, '0') +
+        ':' +
+        String(end % 60).padStart(2, '0')
+      : item.start_time;
+    info.append(el('h2', '', item.title), el('small', '', [period, goal?.title].filter(Boolean).join(' · ')));
+    if (current && plannedMinutes(item)) {
+      const bar = el('div', 'hourBar');
+      const fill = el('div');
+      fill.style.width = (100 * (minute - start)) / (end - start) + '%';
+      bar.append(fill);
+      info.append(bar, el('small', '', 'Quedan ' + duration(end - minute)));
+    }
+    if (current || !next) {
+      const minutes = goal && plannedMinutes(item);
+      actions.append(
+        button(minutes ? 'Hecha · ' + duration(minutes) : 'Hecha', 'primary', () =>
+          change(item, 'completed'),
+        ),
+      );
+      if (item.goal || item.canMarkMissed)
+        actions.append(button('No la hice', 'secondary', () => change(item, 'missed')));
+      if (goal) actions.append(button('Ajustar tiempo', 'practiceLink', () => change(item, 'record')));
+    }
+    if (past.length && (current || next))
+      info.append(el('small', 'clockBacklog', past.length + ' por registrar en la agenda'));
+  }
+  if (actions.childElementCount) panel.append(actions);
+}
+
 export function renderToday(data, now, name, change, add, note) {
   const { day, items, kind, percent, done, pending, skipped, minutes } = data;
   const today = day === now.day;
+  $('dayClock').hidden = !today;
+  if (today) renderClock(items, now, change, add);
   const future = day > now.day;
   const greeting =
     now.time < '12:00' ? 'Buenos días' : now.time < '19:00' ? 'Buenas tardes' : 'Buenas noches';
   $('greeting').textContent = today ? greeting + (name ? ', ' + name : '') : format(day);
   $('summaryLabel').textContent = today ? 'Avance provisional' : future ? 'Plan del día' : 'Historial';
+  const missed = items.filter((i) => i.status === 'missed').length;
   $('summary').replaceChildren(
     ...[
       [done, 'Completadas'],
-      [pending, future ? 'Previstas' : 'Pendientes'],
+      [pending + missed, future ? 'Previstas' : missed ? 'Sin completar' : 'Pendientes'],
       [skipped, 'Omitidas'],
     ].map(([n, text]) => {
       const div = el('div');
@@ -177,7 +283,7 @@ export function renderToday(data, now, name, change, add, note) {
           ? 'Cuentan las completadas y las pendientes cuya hora ya llegó. Usa − para omitir.'
           : 'Solo se muestran las actividades registradas ese día.';
   const next = items.find(
-    (i) => i.status === 'pending' && i.start_time && (!today || i.start_time >= now.time),
+    (i) => i.status === 'pending' && i.start_time && (!today || i.start_time > now.time),
   );
   $('upcoming').replaceChildren(el('div', 'eyebrow', today ? 'A continuación' : 'Resumen'));
   if (next && today) {
@@ -192,9 +298,11 @@ export function renderToday(data, now, name, change, add, note) {
         ? 'Día registrado'
         : pending
           ? 'Sin próximas actividades'
-          : done
-            ? 'Todo listo por hoy'
-            : 'Tiempo para ti';
+          : missed
+            ? 'Día registrado'
+            : done
+              ? 'Todo listo por hoy'
+              : 'Tiempo para ti';
     $('upcoming').append(
       el('strong', '', kind === 'missing' ? 'Sin registros' : text),
       el(
@@ -264,7 +372,11 @@ export function renderRoutine(activities, archived, edit, archive, add) {
         el('strong', '', a.title),
         el('small', '', [days, dates, ...(a.pillars || [])].filter(Boolean).join(' · ')),
       );
-      row.append(el('div', 'time', a.start_time.slice(0, 5)), info);
+      if (a.goalName) info.append(el('small', 'when', 'Meta · ' + a.goalName));
+      const time = el('div', 'time', a.start_time.slice(0, 5));
+      if (a.end_time) time.append(el('small', '', a.end_time.slice(0, 5)));
+      if (a.legacy) time.append(el('small', '', duration(a.legacy.minutes)));
+      row.append(time, info);
       if (!archived) row.append(button('Editar ' + a.title, 'icon edit', () => edit(a), 'edit'));
       row.append(
         button(

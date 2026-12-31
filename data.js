@@ -238,12 +238,19 @@ export function createStore(db, userId) {
     );
   }
 
-  function saveReview(goal_id, day, reflection, photo) {
+  function saveReview(goal_id, day, reflection, photo, indicators) {
     return confirm(
       db
         .from('ascenso_reviews')
         .upsert(
-          { user_id: userId, goal_id, day, reflection, ...(photo !== undefined ? { photo } : {}) },
+          {
+            user_id: userId,
+            goal_id,
+            day,
+            reflection,
+            ...(indicators ? { indicators } : {}),
+            ...(photo !== undefined ? { photo } : {}),
+          },
           { onConflict: 'user_id,goal_id,day' },
         ),
     );

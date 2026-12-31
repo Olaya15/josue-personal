@@ -25,7 +25,7 @@ const titles = {
   today: 'Hoy',
   week: 'Semana',
   routine: 'Mi rutina',
-  stats: 'Progreso',
+  stats: 'Evolución',
   journal: 'Diario',
 };
 let user, store, data, editing, toastTimer;
@@ -197,7 +197,7 @@ function render() {
       break;
     }
     case 'stats':
-      renderStats(day, range, at, openDay);
+      renderStats(day, range, at, openDay, now, data.focus, data.notes);
       break;
     case 'journal':
       if ($('notes').value !== note) $('notes').value = note;
@@ -545,6 +545,13 @@ function reviewGoal(goal) {
   selectedGoal = goal;
   $('reviewTitle').textContent = goal.title + ' · ' + duration(goal.total) + ' acumulados hasta hoy';
   $('reflection').value = goal.reviews.find((r) => r.day === now.day)?.reflection || '';
+  const current = goal.reviews.find((r) => r.day === now.day);
+  const previous = goal.reviews.filter((r) => r.indicators?.length).at(-1);
+  $('indicators').value = (current?.indicators || []).map((i) => i.name + ' = ' + i.value).join('\n');
+  $('indicators').placeholder = previous
+    ? previous.indicators.map((i) => i.name + ' = ').join('\n')
+    : 'Flexiones = 15\nDistancia (km) = 3.5';
+  $('indicators').closest('details').open = !!current?.indicators?.length;
   $('photo').value = '';
   $('nextReview').value = '';
   $('nextReview').min = shift(now.day, 1);
@@ -576,12 +583,31 @@ $('reviewForm').onsubmit = (e) => {
   saveDialog('review', async (owner) => {
     const goal = selectedGoal;
     const next = $('nextReview').value;
+    const measures = $('indicators')
+      .value.split('\n')
+      .filter((line) => line.trim())
+      .map((line) => {
+        const match = line.match(/^([^=]{1,60})=\s*(-?\d+(?:[.,]\d+)?)\s*$/);
+        if (!match || !match[1].trim() || !Number.isFinite(Number(match[2].replace(',', '.'))))
+          throw new Error('Usa el formato Flexiones = 15 en cada línea.');
+        return { name: match[1].trim(), value: Number(match[2].replace(',', '.')) };
+      });
+    if (measures.length > 8 || new Set(measures.map((m) => m.name)).size !== measures.length)
+      throw new Error('Usa hasta ocho indicadores con nombres distintos.');
     const file = $('photo').files[0];
     const photo = file ? await compressPhoto(file) : goal.reviews.find((r) => r.day === now.day)?.photo;
     if (owner !== store) return;
     try {
-      await owner.saveReview(goal.id, now.day, reflection, photo);
+      await owner.saveReview(
+        goal.id,
+        now.day,
+        reflection,
+        photo,
+        measures.length || goal.reviews.some((r) => r.day === now.day && r.indicators) ? measures : undefined,
+      );
     } catch (e) {
+      if (measures.length && e.code === 'PGRST204')
+        throw new Error('Activa SQL 005 en Supabase o deja los indicadores vacíos.');
       if (photo && e.code === 'PGRST204')
         throw new Error('Aplica SQL 004 en Supabase para guardar fotos. Puedes guardar sin foto.');
       throw e;
@@ -890,6 +916,8 @@ function session(next) {
     'miniChart',
     'pillars',
     'metrics',
+    'insights',
+    'evolution',
     'weekSummary',
     'comparison',
     'summary',

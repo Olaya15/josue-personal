@@ -81,6 +81,8 @@ function goalCard(g, today, actions, data) {
           el('small', '', date(review.day) + ' · ' + duration(review.minutes) + ' acumulados'),
           el('p', '', review.reflection),
         );
+        for (const m of review.indicators || [])
+          if (m?.name) history.append(el('small', '', m.name + ' · ' + m.value));
         if (review.photo?.startsWith('data:image/jpeg;base64,')) {
           const image = el('img', 'reviewPhoto');
           image.alt = 'Registro del ' + date(review.day);

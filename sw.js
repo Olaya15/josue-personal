@@ -1,6 +1,6 @@
 // Solo recursos públicos. No interceptar Supabase, credenciales, consultas o exportaciones.
 const prefix = 'josue-system:' + self.registration.scope + ':';
-const version = prefix + '0.4.1';
+const version = prefix + '0.5.0';
 const paths = [
   './',
   './index.html',

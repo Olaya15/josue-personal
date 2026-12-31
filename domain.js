@@ -119,7 +119,10 @@ export function buildDay(day, activities, logs, now = mexicoNow(), practices = [
       byId.set(log.activity_id, {
         day,
         activity_id: log.activity_id,
-        status: log.missed || (day < now.day && log.status === 'pending') ? 'missed' : log.status,
+        status:
+          log.status === 'skipped' || log.missed || (day < now.day && log.status === 'pending')
+            ? 'missed'
+            : log.status,
         ...(log.goal_id ? { goal_id: log.goal_id, actual_minutes: log.actual_minutes } : {}),
         ...(log.reason ? { reason: log.reason } : {}),
         ...(log.virtual ? { virtual: log.virtual } : {}),
@@ -149,14 +152,9 @@ export function buildDay(day, activities, logs, now = mexicoNow(), practices = [
 
   let done = 0,
     pending = 0,
-    skipped = 0,
     total = 0,
     minutes = 0;
   for (const item of items) {
-    if (item.status === 'skipped') {
-      skipped++;
-      continue;
-    }
     minutes += plannedMinutes(item);
     if (item.status === 'completed') {
       done++;
@@ -177,14 +175,13 @@ export function buildDay(day, activities, logs, now = mexicoNow(), practices = [
   else if (pending) kind = 'waiting';
   else if (!items.length && day < now.day) kind = 'missing';
   else kind = 'rest';
-  return { day, items, done, pending, skipped, total, percent: percentage(done, total), minutes, kind };
+  return { day, items, done, pending, total, percent: percentage(done, total), minutes, kind };
 }
 
 export function summarize(days) {
   let done = 0,
     total = 0,
     pending = 0,
-    skipped = 0,
     minutes = 0,
     recorded = 0;
   const seen = new Set();
@@ -194,11 +191,10 @@ export function summarize(days) {
     done += day.done;
     total += day.total;
     pending += day.pending;
-    skipped += day.skipped;
     minutes += day.minutes;
     if (day.total) recorded++;
   }
-  return { done, total, percent: percentage(done, total), pending, skipped, minutes, recorded };
+  return { done, total, percent: percentage(done, total), pending, minutes, recorded };
 }
 
 export function plannedMinutes(item) {

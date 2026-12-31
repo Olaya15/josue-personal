@@ -126,9 +126,9 @@ test('las consultas históricas y futuras son de solo lectura y admiten el esque
   assert.ok(calls.every((c) => !c.upsert && !c.insert && !c.update));
 });
 
-test('desmarcar y omitir actualizan únicamente el estado de la misma instancia', async () => {
+test('desmarcar y completar actualizan únicamente el estado de la misma instancia', async () => {
   const { store, calls } = client((call) => ({ data: { ...log, ...call.update } }));
-  for (const status of ['pending', 'skipped', 'completed', 'completed']) {
+  for (const status of ['pending', 'pending', 'completed', 'completed']) {
     const row = await store.setStatus('a', today, status);
     const call = calls.at(-1);
     assert.deepEqual(call.filters, { user_id: user, activity_id: 'a', day: today });
@@ -138,6 +138,7 @@ test('desmarcar y omitir actualizan únicamente el estado de la misma instancia'
     assert.equal(row.title_snapshot, log.title_snapshot);
   }
   await assert.rejects(store.setStatus('a', today, 'other'), /Estado/);
+  await assert.rejects(store.setStatus('a', today, 'skipped'), /Estado/);
   assert.equal(calls.length, 4);
 });
 

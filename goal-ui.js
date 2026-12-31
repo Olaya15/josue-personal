@@ -277,7 +277,6 @@ export function renderGoals(data, today, filter, actions) {
 const states = {
   completed: 'Cumplido',
   missed: 'Sin cumplir',
-  skipped: 'Descanso extra',
   rest: 'Descanso programado',
   missing: 'Sin registro',
   pending: 'Pendiente',
@@ -377,7 +376,7 @@ export function renderYear(data, today, year, logs, actions) {
     return;
   }
   const legend = el('div', 'annualLegend');
-  for (const key of ['completed', 'missed', 'rest', 'skipped', 'missing', 'pending', 'future', 'outside']) {
+  for (const key of ['completed', 'missed', 'rest', 'missing', 'pending', 'future', 'outside']) {
     const label = el('small');
     label.append(el('i', 'heat ' + key), states[key]);
     legend.append(label);
@@ -387,7 +386,7 @@ export function renderYear(data, today, year, logs, actions) {
     el(
       'p',
       'caption',
-      'Solo cuentan los cumplidos y sin cumplir. Los días libres de tu rutina son automáticos. Usa Descanso extra si decides descansar en un día programado. Los pendientes pasan a sin cumplir al día siguiente.',
+      'Solo cuentan los cumplidos y sin cumplir. Los días libres de tu rutina son automáticos. Los pendientes pasan a sin cumplir al día siguiente.',
     ),
   );
   const days = calendarDates(String(year));

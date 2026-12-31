@@ -145,8 +145,8 @@ def exercise(browser):
     page.fill('#actualMinutes','55')
     page.click('#savePractice')
     expect(study).to_contain_text('55 min')
-    study.locator('.skip').click()
-    expect(study).to_contain_text('Descanso extra')
+    study.locator('.miss').click()
+    expect(study).to_contain_text('Sin cumplir')
     navigate(page, 'journal')
     with page.expect_download() as info:
         page.locator('#export').click()

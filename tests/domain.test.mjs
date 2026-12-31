@@ -153,17 +153,12 @@ test('solo cuenta lo que ya comenzó o se completó anticipadamente', () => {
   assert.equal(early.total, 2);
 });
 
-test('marcar, desmarcar y omitir corrigen una misma instancia', () => {
+test('marcar, desmarcar y migrar omisiones corrigen una misma instancia', () => {
   const day = (status) => buildDay(today, [routine], [makeLog(today, status)], now);
   assert.equal(day('completed').percent, 100);
   assert.equal(day('pending').percent, 0);
-  const skipped = day('skipped');
-  assert.equal(skipped.kind, 'rest');
-  assert.equal(skipped.skipped, 1);
-  assert.equal(skipped.total, 0);
-  assert.equal(skipped.minutes, 0);
-  assert.equal(skipped.percent, null);
-  assert.equal(summarize([skipped]).percent, null);
+  assert.equal(day('skipped').items[0].status, 'missed');
+  assert.equal(day('skipped').percent, 0);
 });
 
 test('las proyecciones futuras no afectan el resumen ni usan estados registrados', () => {
@@ -178,23 +173,21 @@ test('las proyecciones futuras no afectan el resumen ni usan estados registrados
     total: 0,
     percent: null,
     pending: 0,
-    skipped: 0,
     minutes: 0,
     recorded: 0,
   });
 });
 
-test('el resumen pondera por actividades y excluye omisiones, fechas repetidas y días vacíos', () => {
+test('el resumen pondera por actividades y incluye faltas y excluye fechas repetidas y días vacíos', () => {
   const previous = buildDay(past, [], [makeLog(past, 'completed'), makeLog(past, 'skipped', later)], now);
   const current = buildDay(today, [routine, later], [], { ...now, time: '11:01' });
   const missing = buildDay('2026-02-28', [], [], now);
   assert.deepEqual(summarize([previous, previous, current, missing]), {
     done: 1,
-    total: 3,
-    percent: 33,
+    total: 4,
+    percent: 25,
     pending: 2,
-    skipped: 1,
-    minutes: 120,
+    minutes: 150,
     recorded: 2,
   });
 });
@@ -220,7 +213,7 @@ test('separar una falta de un descanso y conservar el enlace de la captura', () 
   assert.equal(row.goal_id, 'g');
   const view = buildDay(today, [], [{ ...row, missed: true }], now);
   assert.equal(view.pending, 0);
-  assert.equal(view.skipped, 0);
+
   assert.equal(view.percent, 0);
   assert.equal(view.items[0].goal_id, 'g');
 });

@@ -36,8 +36,8 @@ test('panorama bisiesto, descanso y días sin evidencia', () => {
   const days = calendarDates('2024');
   assert.equal(days.length, 366);
   const result = annualSummary(days, today, g.records, g);
-  assert.equal(result.percent, 75);
-  assert.equal(result.streak, 2);
+  assert.equal(result.percent, 60);
+  assert.equal(result.streak, 1);
   assert.equal(result.missing, 1);
   assert.equal(result.minutes, 120);
   assert.deepEqual(result.states.slice(0, 9), [
@@ -45,7 +45,7 @@ test('panorama bisiesto, descanso y días sin evidencia', () => {
     'missed',
     'missing',
     'completed',
-    'skipped',
+    'missed',
     'rest',
     'rest',
     'completed',

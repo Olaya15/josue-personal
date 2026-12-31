@@ -121,6 +121,8 @@ export function buildDay(day, activities, logs, now = mexicoNow(), practices = [
         activity_id: log.activity_id,
         status: log.missed || (day < now.day && log.status === 'pending') ? 'missed' : log.status,
         ...(log.goal_id ? { goal_id: log.goal_id, actual_minutes: log.actual_minutes } : {}),
+        ...(log.reason ? { reason: log.reason } : {}),
+        ...(log.virtual ? { virtual: log.virtual } : {}),
         title: log.title_snapshot || 'Actividad sin título',
         ...readSnapshot(log.notes),
       });
@@ -265,4 +267,30 @@ export function dailyPurpose(day, goals) {
   const active = goals.filter((g) => g.started_on && g.started_on <= day && !g.finished_on);
   const pick = (list) => (list.length ? list[((index % list.length) + list.length) % list.length] : null);
   return { message: pick(messages), goal: pick(active)?.title || '' };
+}
+
+// Use only plans already in force on the requested civil date.
+export function historyFor(plans = [], day) {
+  const versions = new Map();
+  for (const row of plans) {
+    const key = row.kind + '/' + row.ref;
+    if (row.day <= day && (!versions.has(key) || versions.get(key).day < row.day)) versions.set(key, row);
+  }
+  const routines = new Map(),
+    practices = new Map();
+  for (const { kind, plan: a } of versions.values()) {
+    if (kind === 'activities') {
+      const g = versions.get('ascenso_goals/' + a.goal_id)?.plan;
+      if (!a.active || g?.finished_on || a.start_date > day || (a.end_date && a.end_date < day)) continue;
+      routines.set(a.id, a);
+    } else if (
+      a.activity &&
+      a.started_on &&
+      a.started_on <= day &&
+      !a.finished_on &&
+      a.practice_enabled !== false
+    )
+      practices.set(a.id, a);
+  }
+  return { routines, practices };
 }

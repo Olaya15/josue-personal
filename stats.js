@@ -92,7 +92,7 @@ function comparison(days, range, totals, at) {
   if (days[0].kind === 'future') return 'Las fechas futuras todavía no cuentan para tu avance.';
   if (!totals.recorded) {
     if (days.some((d) => d.skipped))
-      return 'Las actividades omitidas no reducen tu avance. Aún no hay actividades evaluables.';
+      return 'Los descansos no reducen tu avance. Aún no hay actividades evaluables.';
     return 'Aún no hay actividades evaluables. El avance aparecerá al iniciar o completar una actividad.';
   }
   const last = shift(days[0].day, -1);
@@ -192,7 +192,8 @@ export function analyze(days, now, goals) {
         byArea.set(goal.area, { key: goal.area, actual: 0, plan: 0, rows: new Map() });
       const area = byArea.get(goal.area);
       const id = goal.id + '/' + key;
-      if (!area.rows.has(id)) area.rows.set(id, { title: i.title, goal: goal.title, actual: 0, plan: 0 });
+      if (!area.rows.has(id))
+        area.rows.set(id, { goalId: goal.id, title: i.title, goal: goal.title, actual: 0, plan: 0 });
       for (const row of [area, area.rows.get(id)]) {
         row.actual += actual;
         row.plan += plannedMinutes(i);
@@ -418,7 +419,16 @@ export function renderStats(day, range, at, onDay, now, goals, notes) {
       'Abre un área para ver sus metas y actividades. Las barras indican la proporción del tiempo registrado.',
     ),
   );
+  const emptyAreas = new Set(
+    goals
+      .filter(
+        (g) =>
+          g.started_on && g.started_on <= days.at(-1).day && (!g.finished_on || g.finished_on >= days[0].day),
+      )
+      .map((g) => g.area),
+  );
   for (const a of current.distribution) {
+    emptyAreas.delete(a.key);
     const [name, , color] = areas[a.key];
     const box = el('details', 'outcome'),
       heading = el('summary');
@@ -444,9 +454,34 @@ export function renderStats(day, range, at, onDay, now, goals, notes) {
             ' previstos',
         ),
       );
+    const shown = new Set([...a.rows.values()].map((r) => r.goalId));
+    for (const g of goals)
+      if (
+        !shown.has(g.id) &&
+        g.area === a.key &&
+        g.started_on &&
+        g.started_on <= days.at(-1).day &&
+        (!g.finished_on || g.finished_on >= days[0].day)
+      )
+        box.append(el('p', '', g.title + ' · 0 min'));
     work.append(box);
   }
-  if (!current.distribution.length)
+  for (const key of emptyAreas) {
+    const box = el('details', 'outcome'),
+      heading = el('summary');
+    heading.append(line(areas[key][0], '0 min', 0));
+    box.append(heading);
+    for (const g of goals.filter(
+      (g) =>
+        g.area === key &&
+        g.started_on &&
+        g.started_on <= days.at(-1).day &&
+        (!g.finished_on || g.finished_on >= days[0].day),
+    ))
+      box.append(el('p', '', g.title + ' · Sin registro en el periodo'));
+    work.append(box);
+  }
+  if (!current.distribution.length && !emptyAreas.size)
     work.append(el('p', '', 'Sin actividades evaluables vinculadas a metas en este periodo.'));
   work.append(
     el(
@@ -458,7 +493,7 @@ export function renderStats(day, range, at, onDay, now, goals, notes) {
   $('evolution').replaceChildren(ser, work, results(goals, current));
   $('chart').replaceChildren(bars(days, onDay));
   $('details').replaceChildren(
-    el('small', '', 'Selecciona una barra para consultar el día. Omitidas · ' + current.skipped),
+    el('small', '', 'Selecciona una barra para consultar el día. Descansos · ' + current.skipped),
   );
   renderPillars(days);
 }

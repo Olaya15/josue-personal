@@ -243,3 +243,24 @@ test('la frase es estable por fecha y solo muestra metas activas', async () => {
   assert.equal(messages.size, 31);
   assert.equal(dailyPurpose(today, []).goal, '');
 });
+
+test('el horario vigente distingue días libres de días programados sin abrir la agenda', async () => {
+  const { historyFor } = await import('../domain.js');
+  const initial = {
+    kind: 'activities',
+    ref: 'a',
+    day: '2027-01-01',
+    plan: { ...routine, weekdays: [1, 2, 3, 4, 5] },
+  };
+  const plans = [initial, { ...initial, day: '2027-01-05', plan: { ...initial.plan, active: false } }];
+  const projections = (d) => snapshotRows(d, [...historyFor(plans, d).routines.values()], [], 'u');
+  assert.equal(projections('2026-12-31').length, 0);
+  assert.equal(projections('2027-01-02').length, 0);
+  assert.equal(projections('2027-01-03').length, 0);
+  const monday = '2027-01-04';
+  assert.equal(
+    buildDay(monday, [], projections(monday), { day: '2027-01-06', time: '10:00' }).items[0].status,
+    'missed',
+  );
+  assert.equal(projections('2027-01-05').length, 0);
+});

@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./style.css?v=51">
   <link rel="stylesheet" href="./stats.css">
-  <link rel="stylesheet" href="./goals.css?v=40">
+  <link rel="stylesheet" href="./goals.css?v=60">
 </head>
 <body>
   <section id="login">
@@ -156,7 +156,7 @@
         <section id="routinePage" hidden>
           <div class="panel">
             <div class="panelHead"><h2>Actividades</h2><button id="archived" class="secondary">Ver archivadas</button></div>
-            <p class="caption">Puedes cambiar los próximos días sin alterar lo que ya quedó registrado.</p>
+            <p class="caption">Los días que dejes sin seleccionar serán descansos automáticos.</p>
             <div id="routine"></div>
           </div>
         </section>
@@ -184,7 +184,7 @@
           <details class="panel">
             <summary>Cómo se calcula el avance</summary>
             <p>Se suman las completadas y se dividen entre todas las actividades evaluables del periodo. Cada actividad cuenta una vez, aunque tenga varios pilares.</p>
-            <p>Hoy el resultado es provisional. Cuentan las completadas y las pendientes cuya hora de inicio ya llegó. En días anteriores cuentan las completadas y todas las pendientes registradas. Las omisiones y las fechas futuras quedan fuera.</p>
+            <p>Hoy el resultado es provisional. Cuentan las completadas y las pendientes cuya hora de inicio ya llegó. En días anteriores cuentan las completadas y todas las pendientes registradas. Los descansos y las fechas futuras quedan fuera.</p>
             <p>Solo hay historial de días registrados. Un guion significa que no hay porcentaje calculable. Un 0 % indica que hubo actividades evaluables y ninguna se completó.</p>
           </details>
         </section>
@@ -192,6 +192,7 @@
         <section id="journalPage" hidden>
           <div class="panel">
             <div class="panelHead"><h2>Nota del día</h2><small id="noteStatus" role="status"></small></div>
+            <div id="dayReasons"></div>
             <textarea id="notes" aria-label="Reflexiones del día" maxlength="20000" placeholder="¿Qué quieres recordar de hoy?"></textarea>
             <div class="panelHead"><small id="characters"></small><button class="primary" id="saveNotes">Guardar nota</button></div>
             <p class="caption">Los borradores se conservan en esta pestaña hasta que los guardes o cierres la sesión.</p>
@@ -257,10 +258,11 @@
       </div>
       <p id="practiceTitle"></p>
       <label>Resultado<select id="practiceStatus">
-        <option value="completed">Cumplí</option><option value="missed">No cumplí</option>
-        <option value="skipped">Descansé</option><option value="pending">Quitar registro</option>
+        <option value="completed">La hice</option><option value="missed">No la hice</option>
+        <option value="skipped">Descanso extra</option><option value="pending">Quitar registro</option>
       </select></label>
       <label id="actualLabel">Minutos dedicados a esta actividad<input id="actualMinutes" type="number" required min="1" max="1440"></label>
+      <label id="reasonLabel" hidden>Motivo para el Diario (opcional)<textarea maxlength="500" id="reason" rows="2"></textarea></label>
       <p class="caption" id="practiceHint"></p>
       <div role="alert" id="practiceError"></div>
       <button class="primary" id="savePractice">Guardar registro</button>

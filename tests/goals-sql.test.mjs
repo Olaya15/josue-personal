@@ -17,8 +17,20 @@ test('metas y minutos aislados por cuenta, incluso al enlazar registros', async 
   `);
   const [first, second] = (await db.query('select id from auth.users')).rows;
   await db.exec(await readFile(new URL('../supabase/migrations/002_goals.sql', import.meta.url), 'utf8'));
+  await db.exec(`
+    create table activities(user_id uuid);
+    create table activity_logs(user_id uuid, day date);
+    alter table activities enable row level security;
+    alter table activity_logs enable row level security;
+    grant insert on activities,activity_logs to authenticated;
+    create policy own on activities for insert with check (user_id=auth.uid());
+    create policy own on activity_logs for insert with check (user_id=auth.uid());
+  `);
+  await db.exec(
+    await readFile(new URL('../supabase/migrations/003_goal_reviews.sql', import.meta.url), 'utf8'),
+  );
   await db.exec('set role anon');
-  for (const table of ['ascenso_goals', 'ascenso_entries'])
+  for (const table of ['ascenso_goals', 'ascenso_entries', 'ascenso_reviews'])
     await assert.rejects(db.query('select * from ' + table), /permission denied/);
   await db.exec(`set role authenticated; set test.uid = '${first.id}'`);
   const goal = (
@@ -37,10 +49,24 @@ test('metas y minutos aislados por cuenta, incluso al enlazar registros', async 
     (await db.query('select sum(actual_minutes) as minutes from ascenso_entries')).rows[0].minutes,
     30,
   );
+  await db.query(
+    "insert into ascenso_goals(user_id,title,area,due_date,practice_enabled) values ($1,'Nueva','ART',current_date,false)",
+    [first.id],
+  );
+  const links = [
+    "insert into ascenso_reviews values ($1,$2,current_date,'Mi avance')",
+    'insert into activities(user_id,goal_id) values ($1,$2)',
+    'insert into activity_logs(user_id,goal_id,day,actual_minutes) values ($1,$2,current_date,30)',
+  ];
+  for (const query of links) await db.query(query, [first.id, goal.id]);
   await db.exec(`set test.uid = '${second.id}'`);
-  for (const table of ['ascenso_goals', 'ascenso_entries']) {
+  for (const table of ['ascenso_goals', 'ascenso_entries', 'ascenso_reviews']) {
     assert.equal((await db.query('select * from ' + table)).rows.length, 0);
     assert.equal((await db.query('update ' + table + ' set user_id=user_id')).affectedRows, 0);
+  }
+  for (const query of links) {
+    await assert.rejects(db.query(query, [first.id, goal.id]), /row-level security/);
+    await assert.rejects(db.query(query, [second.id, goal.id]), /foreign key/);
   }
   await assert.rejects(db.query(insert, [first.id, goal.id]), /row-level security/);
   await assert.rejects(db.query(insert, [second.id, goal.id]), /foreign key/);

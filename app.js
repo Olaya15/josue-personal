@@ -15,8 +15,18 @@ import {
   weekLabels,
 } from './ui.js';
 import { renderMini, renderStats } from './stats.js';
+import { renderGoals, renderYear } from './goal-ui.js';
+import { areas, indexGoals, practicesFor, stage } from './goals.js';
 
-const titles = { today: 'Hoy', week: 'Semana', routine: 'Mi rutina', stats: 'Progreso', journal: 'Diario' };
+const titles = {
+  goals: 'Mis metas',
+  year: 'Panorama anual',
+  today: 'Hoy',
+  week: 'Semana',
+  routine: 'Mi rutina',
+  stats: 'Progreso',
+  journal: 'Diario',
+};
 let user, store, data, editing, toastTimer;
 let page = 'today',
   range = '7',
@@ -68,7 +78,11 @@ function header() {
         ' – ' +
         format(shift(weekStart(day), 6), short)
       : format(day, { weekday: 'short', ...short });
-  $('dateControls').hidden = page === 'routine';
+  $('dateControls').hidden = ['routine', 'goals', 'year'].includes(page);
+  $('addActivity').hidden = page === 'goals' || page === 'year';
+  $('addGoal').hidden = page !== 'goals' || !data?.goals;
+  $('addGoal').disabled = loading || !!writing.size;
+  $('yearPage').hidden = page !== 'year';
   $('addActivity').disabled = !data || loading || !!writing.size;
   $('refresh').disabled = loading || !!writing.size;
   $('loading').hidden = !loading;
@@ -76,7 +90,10 @@ function header() {
   $('pages').inert = loading || writing.has('routine');
   for (const b of document.querySelectorAll('[data-page]')) {
     const active = b.dataset.page === page;
-    b.setAttribute('aria-current', active ? 'page' : 'false');
+    b.setAttribute(
+      'aria-current',
+      active || (page === 'year' && b.dataset.page === 'stats') ? 'page' : 'false',
+    );
     $(b.dataset.page + 'Page').hidden = !active;
   }
 }
@@ -84,7 +101,9 @@ function header() {
 function render() {
   header();
   if (!data) return;
-  const at = (d) => buildDay(d, data.activities, data.logs, now);
+  if (data.goalError && !loading && $('error').hidden)
+    error('No se pudieron cargar las metas. ' + data.goalError);
+  const at = (d) => buildDay(d, data.activities, data.logs, now, practicesFor(data.focus, d, now.day));
   const note = drafts.get(day) ?? data.notes[day] ?? '';
   switch (page) {
     case 'today': {
@@ -98,6 +117,23 @@ function render() {
       });
       break;
     }
+    case 'goals':
+      renderGoals(data, now.day, goalFilter, {
+        year: () => openYear(),
+        filter: filterGoals,
+        log: recordPractice,
+        edit: editGoal,
+        transition: transitionGoal,
+      });
+      break;
+    case 'year':
+      renderYear(data, now.day, year, data.yearLogs, {
+        year: openYear,
+        selected: yearSelection,
+        day: openDay,
+        log: recordPractice,
+      });
+      break;
     case 'week':
       renderWeek(day, at, openDay);
       break;
@@ -128,8 +164,13 @@ async function load(target = day) {
   day = target;
   render();
   try {
-    const result = await store.load(shift(day, -65), shift(day, 35), now.day);
-    if (request === requestNumber) data = result;
+    const [result, yearLogs] = await Promise.all([
+      store.load(shift(day, -65), shift(day, 35), now.day),
+      page === 'year' ? store.yearLogs(year) : null,
+    ]);
+    if (request === requestNumber) {
+      data = { ...result, yearLogs, focus: indexGoals(result.goals, result.entries, now.day) };
+    }
   } catch (e) {
     if (request === requestNumber) error(e.message);
   } finally {
@@ -218,6 +259,7 @@ async function write(key, operation, { rollback, alert, reload } = {}) {
 }
 
 function changeStatus(item, status) {
+  if (item.goal) return recordPractice(item.goal, item.day, status === 'record' ? null : status);
   const row = data.logs.find((r) => r.activity_id === item.activity_id && r.day === item.day);
   if (!row) return error('Actualiza para recuperar el registro de la actividad.');
   const previous = row.status;
@@ -307,6 +349,172 @@ function select(container, values) {
 const selected = (id) => [...$(id).querySelectorAll('input:checked')].map((c) => c.value);
 for (const b of document.querySelectorAll('[data-week]'))
   b.onclick = () => select('weekdays', b.dataset.week);
+
+let goalFilter = { area: null, stage: 'active' };
+let selectedGoal = null,
+  practice = null;
+let year = Number(now.day.slice(0, 4));
+let yearSelection = now.day;
+
+function openYear(value = Number(now.day.slice(0, 4))) {
+  if (writing.size || loading) return feedback('Espera a que termine la sincronización.');
+  year = value;
+  yearSelection = String(year) === now.day.slice(0, 4) ? now.day : year + '-12-31';
+  page = 'year';
+  if (data) data.yearLogs = null;
+  load();
+  window.scrollTo(0, 0);
+}
+
+function filterGoals(area, stage) {
+  goalFilter = { area, stage };
+  render();
+  $('goalsPage').querySelector('.goalTabs')?.scrollIntoView({ block: 'nearest' });
+}
+
+function editGoal(goal = null, area = goalFilter.area) {
+  if (loading || writing.size || !data?.goals) return;
+  selectedGoal = goal;
+  $('goalForm').reset();
+  $('goalError').textContent = '';
+  $('goalHeading').textContent = goal ? 'Editar meta' : 'Nueva meta';
+  $('goalArea').value = goal?.area || area || '';
+  $('goalArea').disabled = !!goal?.started_on;
+  $('goalTitle').value = goal?.title || '';
+  $('goalHours').value = goal ? goal.target_minutes / 60 : '';
+  $('goalDue').min = goal ? '1901-01-01' : now.day;
+  $('goalDue').value = goal?.due_date || shift(now.day, 90);
+  $('goalActivity').value = goal?.activity || '';
+  $('goalTime').value = goal?.start_time.slice(0, 5) || '08:00';
+  $('goalMinutes').value = goal?.minutes || 30;
+  select('goalDays', goal?.weekdays.map(String) || ['1', '3', '5']);
+  $('practiceSchedule').disabled = !!goal?.started_on;
+  $('goalStageLabel').hidden = !!goal;
+  $('goalStage').value = goalFilter.stage === 'queued' ? 'queued' : 'active';
+  $('goalHint').textContent = goal?.started_on
+    ? 'El área y los días se conservan para respetar el historial. Puedes ajustar el horario, las horas y la fecha objetivo.'
+    : 'Una meta activa agrega su propia práctica a la agenda en los días elegidos. Elige Próxima para empezar después.';
+  $('goalEditor').showModal();
+  $('goalEditor').scrollTop = 0;
+}
+
+async function saveDialog(prefix, operation) {
+  const dialog = $(prefix + 'Editor');
+  const submit = $(prefix === 'goal' ? 'saveGoal' : 'savePractice');
+  submit.disabled = true;
+  dialog.querySelector('.icon').disabled = true;
+  await write(
+    'routine',
+    async (owner) => {
+      const text = await operation(owner);
+      if (owner === store) dialog.close();
+      return text;
+    },
+    { alert: prefix + 'Error', reload: true },
+  );
+  submit.disabled = false;
+  dialog.querySelector('.icon').disabled = false;
+}
+
+function transitionGoal(goal) {
+  const finishing = stage(goal) === 'active';
+  if (
+    finishing &&
+    !confirm(
+      '¿Marcar «' + goal.title + '» como lograda? Se guardará el historial y terminará su programación.',
+    )
+  )
+    return;
+  const changes = finishing
+    ? { finished_on: now.day }
+    : { started_on: goal.started_on || now.day, finished_on: null };
+  write(
+    'routine',
+    async (owner) => {
+      await owner.saveGoal(goal.id, changes);
+      if (owner === store) {
+        const next = data.focus.some((g) => g.area === goal.area && stage(g) === 'queued');
+        goalFilter = { area: goal.area, stage: finishing ? (next ? 'queued' : 'done') : 'active' };
+      }
+      return finishing ? 'Meta lograda. Tu historial está guardado.' : 'Meta activa';
+    },
+    { reload: true },
+  );
+}
+
+function practiceFields() {
+  const show = $('practiceStatus').value === 'completed';
+  $('actualLabel').hidden = !show;
+  $('actualMinutes').disabled = !show;
+  $('practiceHint').textContent = show
+    ? 'Escribe el total de minutos de ese día. Al editarlo se reemplaza el valor anterior.'
+    : 'Este resultado deja el día sin minutos acumulados.';
+}
+
+function recordPractice(goal, date, status) {
+  if (loading || writing.size) return feedback('Espera a que termine la sincronización.');
+  const record = goal.records.get(date);
+  practice = { goal, date };
+  if (page === 'year') yearSelection = date;
+  $('practiceTitle').textContent = goal.activity + ' · ' + format(date, { dateStyle: 'medium' });
+  $('practiceError').textContent = '';
+  $('practiceStatus').value = status || record?.status || 'completed';
+  $('actualMinutes').value = record?.actual_minutes || goal.minutes;
+  practiceFields();
+  $('practiceEditor').showModal();
+}
+
+$('practiceStatus').onchange = practiceFields;
+$('practiceForm').onsubmit = (event) => {
+  event.preventDefault();
+  const { goal, date } = practice;
+  const status = $('practiceStatus').value;
+  const minutes = status === 'completed' ? Number($('actualMinutes').value) : 0;
+  saveDialog('practice', async (owner) => {
+    await owner.recordPractice(goal.id, date, status, minutes);
+    return 'Práctica actualizada';
+  });
+};
+
+$('goalForm').onsubmit = (event) => {
+  event.preventDefault();
+  const fields = {
+    area: $('goalArea').value,
+    title: $('goalTitle').value.trim(),
+    activity: $('goalActivity').value.trim(),
+    target_minutes: Math.round(Number($('goalHours').value) * 60),
+    due_date: $('goalDue').value,
+    minutes: Number($('goalMinutes').value),
+    start_time: $('goalTime').value,
+    weekdays: selected('goalDays').map(Number),
+  };
+  if (!fields.title || !fields.activity || !fields.weekdays.length) {
+    $('goalError').textContent = 'Escribe una meta, una actividad y elige al menos un día.';
+    return;
+  }
+  const id = selectedGoal?.id;
+  if (!id) fields.started_on = $('goalStage').value === 'active' ? now.day : null;
+  saveDialog('goal', async (owner) => {
+    const saved = await owner.saveGoal(id, fields);
+    if (owner === store) {
+      goalFilter = { area: goalFilter.area ? saved.area : null, stage: stage(saved) };
+    }
+    return 'Meta guardada';
+  });
+};
+
+for (const id of ['goalEditor', 'practiceEditor']) {
+  const dialog = $(id);
+  dialog.querySelector('.icon').onclick = () => dialog.close();
+  dialog.oncancel = (event) => {
+    if (writing.has('routine')) event.preventDefault();
+  };
+}
+$('goalArea').append(new Option('Elige un área', ''));
+for (const [key, [name]] of Object.entries(areas)) $('goalArea').append(new Option(name, key));
+options('goalDays', weekLabels, [1, 2, 3, 4, 5, 6, 7]);
+$('openYear').onclick = () => openYear(Math.min(Number(day.slice(0, 4)), Number(now.day.slice(0, 4))));
+$('addGoal').onclick = () => editGoal();
 
 function edit(a) {
   if (loading || writing.size) return feedback('Espera a que termine la sincronización.');
@@ -417,6 +625,14 @@ function session(next) {
   user = next;
   writing.clear();
   drafts.clear();
+  practice = selectedGoal = null;
+  goalFilter = { area: null, stage: 'active' };
+  for (const id of ['goalEditor', 'practiceEditor']) {
+    $(id).close();
+    $(id).querySelector('form').reset();
+  }
+  for (const id of ['goalsPage', 'yearPage', 'practiceTitle', 'goalError', 'practiceError'])
+    $(id).replaceChildren();
   feedback('');
   error('');
   $('editor').close();
@@ -514,7 +730,7 @@ function tick() {
   if (!store || loading || writing.size || document.querySelector('dialog[open]')) return;
   const clock = mexicoNow();
   if (clock.day !== now.day) load(day === now.day ? clock.day : day);
-  else if (clock.time !== now.time) {
+  else if (clock.time !== now.time && page !== 'year' && page !== 'goals') {
     now = clock;
     render();
   }

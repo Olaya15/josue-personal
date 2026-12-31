@@ -34,6 +34,7 @@ class Backend:
     def __init__(self):
         self.tables = {name: [] for name in TABLES}
         self.extended = False
+        self.goals_enabled = False
         self.blocked = []
         self.fail_next = None
         self.expired = False
@@ -99,6 +100,8 @@ class Backend:
             return reply(self.user)
 
         table = url.path.removeprefix("/rest/v1/")
+        if table in ('ascenso_goals', 'ascenso_entries') and not self.goals_enabled:
+            return reply({"code": "PGRST205"}, 404)
         if table not in self.tables or method not in ("GET", "POST", "PATCH"):
             self.blocked.append((method, url.path))
             return reply({"message": "Ruta inesperada"}, 404)
@@ -146,6 +149,8 @@ class Backend:
                     old.update(row)
                     result.append(old)
                 else:
+                    if table == "ascenso_goals":
+                        row.setdefault("id", str(uuid4()))
                     if table == "activities":
                         row.setdefault("id", str(uuid4()))
                         row.setdefault("active", True)
@@ -325,6 +330,12 @@ def exercise(browser, width, extended):
         expect(page.locator("#chart .statBar.full")).to_have_count(1)
         expect(page.locator("#pillars")).to_be_visible(visible=extended)
         fits(page)
+    page.click("#openYear")
+    expect(page.locator(".annualCard .areaPercent")).to_have_text("100%")
+    expect(page.locator(".annualCard h3")).to_have_text(title)
+    fits(page)
+    page.click(".yearChoice button")
+    expect(tasks).to_contain_text(title)
     navigate(page, "routine")
     page.locator("#routine .edit").click()
     page.locator("#title").fill("Título nuevo")

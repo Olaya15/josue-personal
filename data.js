@@ -3,6 +3,8 @@ import { snapshotRows } from './domain.js';
 const pageSize = 500;
 // Within one account each tuple is unique, including days with many activities.
 const orderBy = {
+  ascenso_goals: ['id'],
+  ascenso_entries: ['day', 'goal_id'],
   profiles: ['user_id'],
   schedule_templates: ['id'],
   activities: ['id'],
@@ -81,7 +83,23 @@ export function createStore(db, userId) {
     return read('activities', activityColumns);
   }
 
+  async function readGoals() {
+    try {
+      const goals = await read('ascenso_goals');
+      const entries = goals.length ? await read('ascenso_entries') : [];
+      return { goals, entries };
+    } catch (error) {
+      if (['PGRST205', '42P01'].includes(error.code)) return { goals: null, entries: [] };
+      return { goals: null, entries: [], goalError: error.message };
+    }
+  }
+
   async function load(from, to, today) {
+    const [agenda, focus] = await Promise.all([loadAgenda(from, to, today), readGoals()]);
+    return { ...agenda, ...focus };
+  }
+
+  async function loadAgenda(from, to, today) {
     const readLogs = () => read('activity_logs', '*', from, to);
     const [activities, logs, journal] = await Promise.all([
       readActivities(),
@@ -160,11 +178,60 @@ export function createStore(db, userId) {
     return confirm(db.from('activities').update({ active }).eq('user_id', userId).eq('id', id));
   }
 
+  async function saveGoal(id, fields) {
+    const table = db.from('ascenso_goals');
+    return confirm(
+      id
+        ? table.update(fields).eq('user_id', userId).eq('id', id)
+        : table.insert({ ...fields, user_id: userId }),
+    );
+  }
+
+  async function recordPractice(goalId, day, status, minutes) {
+    return confirm(
+      db.from('ascenso_entries').upsert(
+        {
+          user_id: userId,
+          goal_id: goalId,
+          day,
+          status,
+          actual_minutes: minutes,
+        },
+        { onConflict: 'user_id,goal_id,day' },
+      ),
+    );
+  }
+
+  function yearLogs(year) {
+    return read(
+      'activity_logs',
+      'user_id,day,activity_id,title_snapshot,status',
+      year + '-01-01',
+      year + '-12-31',
+    );
+  }
+
   async function exportAll() {
     const data = { version: 1, exported_at: new Date().toISOString() };
-    for (const table of Object.keys(orderBy)) data[table] = await read(table);
+    for (const table of Object.keys(orderBy)) {
+      try {
+        data[table] = await read(table);
+      } catch (error) {
+        if (!table.startsWith('ascenso_') || !['PGRST205', '42P01'].includes(error.code)) throw error;
+      }
+    }
     return data;
   }
 
-  return { load, setStatus, saveNote, saveActivity, setActive, exportAll };
+  return {
+    load,
+    saveGoal,
+    recordPractice,
+    yearLogs,
+    setStatus,
+    saveNote,
+    saveActivity,
+    setActive,
+    exportAll,
+  };
 }

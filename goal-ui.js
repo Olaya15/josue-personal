@@ -1,0 +1,354 @@
+import { $, el, button, format, icon, duration, weekLabels } from './ui.js';
+import { areas, stage, pace, annualSummary, calendarDates } from './goals.js';
+import { weekday } from './domain.js';
+
+const dateFormatter = new Intl.DateTimeFormat('es-MX', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+const date = (day) => dateFormatter.format(new Date(day));
+const stages = { active: 'Activas', queued: 'Próximas', done: 'Logradas' };
+
+function row(...children) {
+  const line = el('div', 'panelHead');
+  line.append(...children);
+  return line;
+}
+
+function badge(area) {
+  const node = el('div', 'areaBadge');
+  node.append(icon(areas[area][1]));
+  return node;
+}
+
+function goalCard(g, today, actions) {
+  const card = el('article', 'panel goalCard');
+  card.style.setProperty('--accent', areas[g.area][2]);
+  const name = el('div', 'goalName');
+  name.append(el('small', '', areas[g.area][0]), el('h3', '', g.title));
+  card.append(
+    row(
+      badge(g.area),
+      name,
+      button('Editar meta', 'icon', () => actions.edit(g), 'edit'),
+    ),
+  );
+  const hours = el('div');
+  hours.append(
+    el('strong', '', duration(g.total)),
+    el('small', '', ' de ' + duration(g.target_minutes) + ' previstas'),
+  );
+  const percent = Math.floor((g.total * 100) / g.target_minutes);
+  const progress = el('div', 'hourBar');
+  const fill = el('div');
+  fill.style.width = Math.min(100, percent) + '%';
+  progress.append(fill);
+  card.append(row(hours, el('strong', 'areaPercent', percent + '%')), progress);
+  const schedule = g.weekdays.map((i) => weekLabels[i - 1]).join(' ');
+  card.append(
+    el(
+      'p',
+      'practicePlan',
+      [g.activity, g.start_time.slice(0, 5), duration(g.minutes), schedule].join(' · '),
+    ),
+  );
+  const controls = el('div', 'goalControls');
+  const state = stage(g);
+  card.append(
+    el(
+      'p',
+      'practicePlan',
+      g.finished_on ? 'Lograda el ' + date(g.finished_on) : 'Objetivo · ' + date(g.due_date),
+    ),
+  );
+  if (state === 'active') {
+    const { remaining, required, planned } = pace(g, today);
+    let advice = 'Horas previstas cubiertas. ¿Lograste tu objetivo?';
+    if (remaining && required == null) advice = 'Fecha vencida · Puedes ajustar tu plan.';
+    if (remaining && required != null) {
+      advice = duration(required) + ' por semana para llegar';
+      if (required > planned) advice += ' · Faltan ' + duration(required - planned) + ' en tu plan semanal';
+    }
+    card.append(
+      el('p', 'pace', advice),
+      el('small', '', 'Esta semana · ' + duration(g.week) + ' de ' + duration(planned) + ' previstas'),
+    );
+    controls.append(
+      button(g.records.has(today) ? 'Revisar hoy' : 'Registrar tiempo', 'secondary', () =>
+        actions.log(g, today),
+      ),
+      button('Completar meta', 'practiceLink', () => actions.transition(g)),
+    );
+  } else {
+    controls.append(
+      button(state === 'queued' ? 'Activar meta' : 'Reabrir meta', 'secondary', () => actions.transition(g)),
+    );
+  }
+  card.append(controls);
+  return card;
+}
+
+function focusPanel(goals, filter, actions) {
+  const panel = el('section', 'panel');
+  panel.append(
+    row(
+      el('h2', '', 'Mis áreas'),
+      button('Ver todas', 'practiceLink', () => actions.filter(null, 'active')),
+    ),
+  );
+  const grid = el('div', 'areaGrid');
+  for (const [key, [name, glyph, color]] of Object.entries(areas)) {
+    const list = goals.filter((g) => g.area === key);
+    const active = list.filter((g) => stage(g) === 'active');
+    const cell = button('', '', () => {
+      if (!list.length) return actions.edit(null, key);
+      actions.filter(key, active.length ? 'active' : stage(list[0]));
+    });
+    cell.style.setProperty('--accent', color);
+    cell.setAttribute('aria-pressed', filter === key);
+    const time = active.reduce((sum, g) => sum + g.total, 0);
+    const caption = active.length ? duration(time) : list.length ? 'Ver metas' : '+ Meta';
+    cell.append(icon(glyph), el('span', '', name), el('small', '', caption));
+    grid.append(cell);
+  }
+  panel.append(grid, el('small', '', 'Tiempo acumulado en metas activas.'));
+  return panel;
+}
+
+function distribution(goals) {
+  const panel = el('section', 'panel');
+  const total = goals.reduce((sum, g) => sum + g.total, 0);
+  const track = el('div', 'focusTrack');
+  panel.append(
+    el('h2', '', '¿A dónde va mi tiempo?'),
+    el('small', '', 'Todas las metas · ' + duration(total)),
+    track,
+  );
+  const byArea = new Map();
+  for (const g of goals) {
+    if (g.total) byArea.set(g.area, (byArea.get(g.area) || 0) + g.total);
+  }
+  for (const [key, minutes] of [...byArea].sort((a, b) => b[1] - a[1])) {
+    const [name, , color] = areas[key];
+    const part = el('div');
+    part.style.backgroundColor = color;
+    part.style.flex = minutes;
+    track.append(part);
+    const dot = el('i', 'areaDot');
+    dot.style.backgroundColor = color;
+    panel.append(
+      row(
+        dot,
+        el('span', 'goalName', name + ' · ' + duration(minutes)),
+        el('strong', '', Math.round((minutes * 100) / total) + '%'),
+      ),
+    );
+  }
+  if (!total) panel.append(el('small', '', 'Registra tus minutos reales para ver la distribución.'));
+  return panel;
+}
+
+export function renderGoals(data, today, filter, actions) {
+  const root = $('goalsPage');
+  const goals = data.focus;
+  const summary = el('div', 'hero focusHero');
+  const intro = el('div');
+  intro.append(el('div', 'eyebrow', 'Enfoque actual'), el('h2', '', '¿Qué estás construyendo?'));
+  const active = goals.filter((g) => stage(g) === 'active');
+  if (data.goals)
+    intro.append(
+      el(
+        'p',
+        '',
+        active.length +
+          (active.length === 1 ? ' activa · ' : ' activas · ') +
+          duration(goals.reduce((n, g) => n + g.week, 0)) +
+          ' esta semana',
+      ),
+    );
+  intro.append(button('Panorama anual', 'secondary', actions.year));
+  summary.append(intro);
+  root.replaceChildren(summary);
+  if (!data.goals) {
+    root.append(
+      el(
+        'p',
+        'panel',
+        data.goalError ||
+          'El administrador debe habilitar las metas en Supabase. Ya puedes consultar el panorama anual de tu rutina.',
+      ),
+    );
+    return;
+  }
+  const layout = el('div', 'focusLayout');
+  const main = el('div', 'goalStack');
+  const side = el('div', 'goalStack');
+  const filtered = goals.filter((g) => !filter.area || g.area === filter.area);
+  const tabs = el('div', 'switch goalTabs');
+  for (const [key, label] of Object.entries(stages)) {
+    const count = filtered.filter((g) => stage(g) === key).length;
+    const tab = button(label + ' · ' + count, '', () => actions.filter(filter.area, key));
+    tab.setAttribute('aria-pressed', key === filter.stage);
+    tabs.append(tab);
+  }
+  if (filter.area)
+    main.append(
+      row(
+        el('h2', '', areas[filter.area][0]),
+        button('Ver todas', 'practiceLink', () => actions.filter(null, filter.stage)),
+      ),
+    );
+  main.append(tabs);
+  const visible = filtered.filter((g) => stage(g) === filter.stage);
+  for (const goal of visible) main.append(goalCard(goal, today, actions));
+  if (!visible.length) {
+    const empty = el('div', 'panel');
+    empty.append(
+      el('h3', '', goals.length ? 'Sin metas en esta sección' : 'Elige tu primera meta'),
+      el('p', 'caption', 'Define qué quieres lograr, cuánto tiempo estimas y cuándo vas a practicar.'),
+      button('Crear meta', 'practiceLink', () => actions.edit(null, filter.area)),
+    );
+    main.append(empty);
+  }
+  side.append(focusPanel(goals, filter.area, actions), distribution(goals));
+  layout.append(main, side);
+  root.append(layout);
+}
+
+const states = {
+  completed: 'Cumplido',
+  missed: 'Sin cumplir',
+  skipped: 'Omitido',
+  rest: 'Descanso',
+  missing: 'Sin registro',
+  pending: 'Pendiente',
+  future: 'Futuro',
+  outside: 'Fuera de la meta',
+  unknown: 'Sin datos',
+};
+
+function yearCard(days, today, records, goal, title, color, actions) {
+  const result = annualSummary(days, today, records, goal);
+  const card = el('article', 'panel annualCard');
+  card.style.setProperty('--accent', color);
+  const heading = el('div', 'goalName');
+  heading.append(el('h3', '', title));
+  if (goal) heading.append(el('small', '', goal.title + ' · ' + duration(result.minutes)));
+  card.append(row(heading, el('strong', 'areaPercent', result.percent == null ? '—' : result.percent + '%')));
+  const grid = el('div', 'heatmap');
+  const offset = weekday(days[0]) - 1;
+  grid.style.setProperty('--weeks', Math.ceil((days.length + offset) / 7));
+  weekLabels.forEach((letter, i) => {
+    const label = el('span', '', letter);
+    label.style.gridArea = i + 2 + ' / 1';
+    grid.append(label);
+  });
+  const choice = el('div', 'yearChoice');
+  const description = el('span');
+  const field = el('input');
+  field.type = 'date';
+  field.min = days[0];
+  field.max = days.at(-1);
+  field.setAttribute('aria-label', 'Fecha de ' + title);
+  const open = button('Ver día', 'practiceLink', () => {
+    const d = field.value;
+    if (goal && d <= today && d >= goal.started_on && (!goal.finished_on || d <= goal.finished_on))
+      actions.log(goal, d);
+    else actions.day(d);
+  });
+  let selected;
+  function choose(index) {
+    if (index < 0) return;
+    selected?.classList.remove('chosen');
+    selected = grid.querySelector('[data-index="' + index + '"]');
+    selected.classList.add('chosen');
+    field.value = days[index];
+    description.textContent = selected.title;
+  }
+  field.onchange = () => {
+    if (field.validity.valid && field.value) choose(days.indexOf(field.value));
+    else field.value = selected.dataset.date;
+  };
+  days.forEach((day, i) => {
+    const col = 2 + Math.floor((offset + i) / 7);
+    if (day.endsWith('-01')) {
+      const month = el('span', '', format(day, { month: 'short' }).slice(0, 3));
+      month.style.gridArea = '1 / ' + col;
+      grid.append(month);
+    }
+    const cell = el('i', 'heat ' + result.states[i]);
+    cell.dataset.index = i;
+    cell.dataset.date = day;
+    cell.style.gridArea = 2 + ((offset + i) % 7) + ' / ' + col;
+    const minutes = records.get(day)?.actual_minutes;
+    cell.title = date(day) + ' · ' + states[result.states[i]] + (minutes ? ' · ' + duration(minutes) : '');
+    grid.append(cell);
+  });
+  grid.onclick = (e) => {
+    if (e.target.dataset.index) choose(Number(e.target.dataset.index));
+  };
+  choose(days.includes(actions.selected) ? days.indexOf(actions.selected) : days.length - 1);
+  const stats = el('div', 'annualStats');
+  for (const label of [
+    result.done + ' cumplidos',
+    result.missed + ' sin cumplir',
+    goal && result.missing + ' sin registro',
+    'Racha · ' + result.streak,
+    'Mejor · ' + result.best,
+  ]) {
+    if (label) stats.append(el('small', '', label));
+  }
+  choice.append(field, description, open);
+  card.append(grid, stats, choice);
+  return card;
+}
+
+export function renderYear(data, today, year, logs, actions) {
+  const root = $('yearPage');
+  const controls = row(
+    button('Año anterior', 'icon', () => actions.year(year - 1), 'left'),
+    el('h2', '', year),
+    button('Año siguiente', 'icon', () => actions.year(year + 1), 'right'),
+  );
+  controls.firstChild.disabled = year <= 1901;
+  controls.lastChild.disabled = year >= Number(today.slice(0, 4));
+  root.replaceChildren(controls);
+  if (!logs) {
+    root.append(el('p', '', 'Cargando panorama…'));
+    return;
+  }
+  const legend = el('div', 'annualLegend');
+  for (const key of ['completed', 'missed', 'skipped', 'missing', 'pending', 'future']) {
+    const label = el('small');
+    label.append(el('i', 'heat ' + key), key === 'skipped' ? 'Descanso u omisión' : states[key]);
+    legend.append(label);
+  }
+  root.append(
+    legend,
+    el(
+      'p',
+      'caption',
+      'Toca un cuadro para ver el día. El porcentaje incluye los días cumplidos e incumplidos. Una actividad pendiente de días anteriores cuenta como incumplida. Los descansos y los días sin registro quedan fuera.',
+    ),
+  );
+  const days = calendarDates(String(year));
+  const cards = [];
+  for (const g of data.focus) {
+    if (!g.started_on || g.started_on > days.at(-1) || (g.finished_on && g.finished_on < days[0])) continue;
+    cards.push(yearCard(days, today, g.records, g, g.activity, areas[g.area][2], actions));
+  }
+  const groups = new Map();
+  for (const log of logs) {
+    if (!groups.has(log.activity_id)) groups.set(log.activity_id, new Map());
+    groups.get(log.activity_id).set(log.day, log);
+  }
+  for (const records of groups.values()) {
+    const title = [...records.values()].at(-1).title_snapshot || 'Actividad';
+    const color = Object.values(areas)[cards.length % 9][2];
+    cards.push(yearCard(days, today, records, null, title, color, actions));
+  }
+  root.append(...cards);
+  if (!cards.length) root.append(el('p', 'panel', 'Todavía no hay registros en este año.'));
+}

@@ -232,7 +232,10 @@
       <div class="panelHead"><h2 id="reviewHeading">Revisar avance</h2><button type="button" class="icon" aria-label="Cerrar" data-icon="x"></button></div>
       <p id="reviewTitle"></p>
       <label>¿Qué lograste y qué sigue?<textarea id="reflection" rows="5" maxlength="2000" required placeholder="¿Qué puedes hacer hoy que antes te costaba?"></textarea></label>
-      <p class="caption">Guarda una reflexión por día. Puedes volver a editar la de hoy. Para cambiar la próxima fecha, edita la meta.</p>
+      <p class="caption">Puedes editar el registro de hoy. Las horas se calculan desde la agenda.</p>
+      <label>Próxima revisión (opcional)<input type="date" id="nextReview" max="9998-12-31"></label>
+      <label>Foto privada (opcional)<input type="file" id="photo" accept="image/png,image/jpeg,image/webp"></label>
+      <small>Una foto comprimida por revisión. Elegir otra reemplaza la anterior.</small>
       <div role="alert" id="reviewError"></div>
       <button class="primary">Guardar revisión</button>
     </form>

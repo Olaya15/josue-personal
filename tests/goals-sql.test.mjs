@@ -29,6 +29,9 @@ test('metas y minutos aislados por cuenta, incluso al enlazar registros', async 
   await db.exec(
     await readFile(new URL('../supabase/migrations/003_goal_reviews.sql', import.meta.url), 'utf8'),
   );
+  await db.exec(
+    await readFile(new URL('../supabase/migrations/004_review_photos.sql', import.meta.url), 'utf8'),
+  );
   await db.exec('set role anon');
   for (const table of ['ascenso_goals', 'ascenso_entries', 'ascenso_reviews'])
     await assert.rejects(db.query('select * from ' + table), /permission denied/);
@@ -54,7 +57,7 @@ test('metas y minutos aislados por cuenta, incluso al enlazar registros', async 
     [first.id],
   );
   const links = [
-    "insert into ascenso_reviews values ($1,$2,current_date,'Mi avance')",
+    "insert into ascenso_reviews values ($1,$2,current_date,'Mi avance','data:image/jpeg;base64,AAAA')",
     'insert into activities(user_id,goal_id) values ($1,$2)',
     'insert into activity_logs(user_id,goal_id,day,actual_minutes) values ($1,$2,current_date,30)',
   ];

@@ -103,8 +103,15 @@ function render() {
     error('No se pudieron cargar las metas. ' + data.goalError);
   const goalsById = new Map(data.focus.map((g) => [g.id, g]));
   const activities = new Map(data.activities.map((a) => [a.id, a]));
+  const available = data.activities.filter((a) => !goalsById.get(a.goal_id)?.finished_on);
+  const visibleLog = (r) => {
+    const id = r.day === now.day ? activities.get(r.activity_id)?.goal_id : r.goal_id;
+    const end = goalsById.get(id)?.finished_on;
+    return !end || r.day < end || r.status !== 'pending' || r.missed;
+  };
+  const logs = data.logs.filter(visibleLog);
   const at = (d) => {
-    const view = buildDay(d, data.activities, data.logs, now, practicesFor(data.focus, d, now.day));
+    const view = buildDay(d, available, logs, now, practicesFor(data.focus, d, now.day));
     for (const item of view.items) {
       if (item.goal) continue;
       item.canMarkMissed = !!data.reviews;
@@ -154,7 +161,7 @@ function render() {
       });
       break;
     case 'year':
-      renderYear(data, now.day, year, data.yearLogs, {
+      renderYear(data, now.day, year, data.yearLogs?.filter(visibleLog), {
         year: openYear,
         selected: yearSelection,
         day: openDay,
@@ -169,18 +176,21 @@ function render() {
         const goal = goalsById.get(a.goal_id);
         return {
           ...a,
-          goalName: goal && (stage(goal) === 'active' ? goal.title : 'Meta lograda · Elige otra meta'),
+          closed: a.active && !!goal?.finished_on,
+          active: a.active && !goal?.finished_on,
+          goalName: goal && (goal.finished_on ? 'Lograda · ' + goal.title : goal.title),
         };
       });
       for (const g of data.focus) {
-        if (!g.activity || stage(g) !== 'active') continue;
+        if (!g.activity || stage(g) === 'queued') continue;
         rows.push({
           legacy: g,
-          active: g.practice_enabled !== false,
+          active: !g.finished_on && g.practice_enabled !== false,
+          closed: !!g.finished_on,
           title: g.activity,
           start_time: g.start_time,
           weekdays: g.weekdays,
-          goalName: g.title,
+          goalName: g.finished_on ? 'Lograda · ' + g.title : g.title,
         });
       }
       renderRoutine(rows, archived, edit, archive, () => edit());
@@ -535,15 +545,54 @@ function reviewGoal(goal) {
   selectedGoal = goal;
   $('reviewTitle').textContent = goal.title + ' · ' + duration(goal.total) + ' acumulados hasta hoy';
   $('reflection').value = goal.reviews.find((r) => r.day === now.day)?.reflection || '';
+  $('photo').value = '';
+  $('nextReview').value = '';
+  $('nextReview').min = shift(now.day, 1);
   $('reviewError').textContent = '';
   $('reviewEditor').showModal();
+}
+async function compressPhoto(file) {
+  if (file.size > 12000000) throw new Error('Elige una imagen menor de 12 MB.');
+  const bitmap = await createImageBitmap(file);
+  try {
+    const canvas = document.createElement('canvas');
+    for (const size of [960, 680, 460]) {
+      const scale = Math.min(1, size / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const photo = canvas.toDataURL('image/jpeg', 0.75);
+      if (photo.length <= 180000) return photo;
+    }
+    throw new Error('Elige una foto más pequeña.');
+  } finally {
+    bitmap.close();
+  }
 }
 $('reviewForm').onsubmit = (e) => {
   e.preventDefault();
   const reflection = $('reflection').value.trim();
   if (!reflection) return ($('reviewError').textContent = 'Escribe tu avance.');
   saveDialog('review', async (owner) => {
-    await owner.saveReview(selectedGoal.id, now.day, reflection);
+    const goal = selectedGoal;
+    const next = $('nextReview').value;
+    const file = $('photo').files[0];
+    const photo = file ? await compressPhoto(file) : goal.reviews.find((r) => r.day === now.day)?.photo;
+    if (owner !== store) return;
+    try {
+      await owner.saveReview(goal.id, now.day, reflection, photo);
+    } catch (e) {
+      if (photo && e.code === 'PGRST204')
+        throw new Error('Aplica SQL 004 en Supabase para guardar fotos. Puedes guardar sin foto.');
+      throw e;
+    }
+    if (next && owner === store) {
+      try {
+        await owner.saveGoal(goal.id, { due_date: next });
+      } catch {
+        throw new Error('Revisión guardada. Vuelve a intentar guardar la próxima fecha.');
+      }
+    }
     return 'Revisión guardada';
   });
 };
@@ -633,6 +682,17 @@ $('addGoal').onclick = () => editGoal();
 let legacy;
 function edit(a, goalId = null) {
   if (loading || writing.size) return feedback('Espera a que termine la sincronización.');
+  const copying = a?.closed && a.legacy;
+  if (copying) {
+    const [h, m] = a.start_time.split(':').map(Number);
+    const end = h * 60 + m + a.legacy.minutes;
+    a = {
+      ...a,
+      legacy: null,
+      end_time:
+        end < 1440 ? [Math.floor(end / 60), end % 60].map((x) => String(x).padStart(2, '0')).join(':') : null,
+    };
+  }
   editing = a?.id ?? null;
   legacy = a?.legacy;
   $('linkLabel').hidden = !data.reviews || !!legacy;
@@ -653,6 +713,10 @@ function edit(a, goalId = null) {
   $('editHint').textContent = a
     ? 'Los cambios se aplican a las próximas fechas. Se conserva el registro de hoy.'
     : 'Se repetirá en los días elegidos. Las fechas pasadas se mantienen intactas.';
+  if (a?.closed)
+    $('editHint').textContent = copying
+      ? 'Se creará una copia para otra meta. El original y su historial se conservan.'
+      : 'Elige otra meta activa o deja la actividad sin meta para reactivarla.';
   $('editError').textContent = '';
   $('title').value = a?.title || '';
   $('start').value = a?.start_time?.slice(0, 5) || '';

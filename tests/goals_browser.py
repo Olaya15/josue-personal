@@ -66,6 +66,9 @@ def exercise(browser):
     expect(page.locator('.invested strong').first).to_have_text('1 h 5 min')
     expect(page.locator('.invested strong').last).to_have_text('1')
     page.locator('.goalControls').get_by_text('Revisar avance').click()
+    expect(page.locator('.goalControls')).not_to_contain_text('Registrar práctica')
+    page.fill('#nextReview','2099-02-01')
+    page.set_input_files('#photo','icons/192.png')
     page.fill('#reflection','Ya puedo conversar')
     page.click('#reviewForm .primary')
     expect(page.locator('.reviewHistory')).to_contain_text('Ya puedo conversar')
@@ -105,6 +108,10 @@ def exercise(browser):
     expect(page.locator('#goalsPage')).to_contain_text('Ejercicio')
     navigate(page,'routine')
     expect(page.locator('#routine')).to_contain_text('Ejercicio')
+    page.click('#archived')
+    expect(page.locator('#routine')).to_contain_text('Lograda · Conversar')
+    expect(page.locator('#routine')).to_contain_text('Reasignar')
+    page.click('#archived')
     navigate(page,'today')
     page.locator('#tasks .check').last.click()
     expect(page.locator('#tasks')).to_contain_text('30 min')
@@ -130,6 +137,8 @@ def exercise(browser):
         page.locator('#export').click()
     export = json.loads(Path(info.value.path()).read_text())
     assert len(export['ascenso_goals'])==3
+    assert export['ascenso_reviews'][0]['photo'].startswith('data:image/jpeg;base64,')
+    assert next(g for g in export['ascenso_goals'] if g['title']=='Conversar 30 minutos')['due_date']=='2099-02-01'
     assert export['ascenso_entries'][0]['actual_minutes']==30
     assert export['ascenso_reviews'][0]['reflection']=='Ya puedo conversar'
     page.click('#logout')

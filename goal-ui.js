@@ -81,6 +81,13 @@ function goalCard(g, today, actions, data) {
           el('small', '', date(review.day) + ' · ' + duration(review.minutes) + ' acumulados'),
           el('p', '', review.reflection),
         );
+        if (review.photo?.startsWith('data:image/jpeg;base64,')) {
+          const image = el('img', 'reviewPhoto');
+          image.alt = 'Registro del ' + date(review.day);
+          image.loading = 'lazy';
+          image.src = review.photo;
+          history.append(image);
+        }
       }
       card.append(history);
     }
@@ -122,8 +129,6 @@ function goalCard(g, today, actions, data) {
         button('Añadir actividad', 'secondary', () => actions.schedule(g)),
       );
     }
-    if (g.activity && g.practice_enabled !== false)
-      controls.append(button('Registrar práctica', 'practiceLink', () => actions.log(g, today)));
     controls.append(button('Completar meta', 'practiceLink', () => actions.transition(g)));
   } else
     controls.append(
@@ -310,9 +315,7 @@ function yearCard(days, today, records, goal, title, color, actions) {
   field.setAttribute('aria-label', 'Fecha de ' + title);
   const open = button('Ver día', 'practiceLink', () => {
     const d = field.value;
-    if (goal && d <= today && d >= goal.started_on && (!goal.finished_on || d <= goal.finished_on))
-      actions.log(goal, d);
-    else actions.day(d);
+    actions.day(d);
   });
   let selected;
   function choose(index) {
@@ -321,7 +324,7 @@ function yearCard(days, today, records, goal, title, color, actions) {
     selected = grid.querySelector('[data-index="' + index + '"]');
     selected.classList.add('chosen');
     field.value = days[index];
-    description.textContent = selected.title;
+    description.textContent = selected.title.split(' · ').slice(1).join(' · ');
   }
   field.onchange = () => {
     if (field.validity.valid && field.value) choose(days.indexOf(field.value));
@@ -357,7 +360,8 @@ function yearCard(days, today, records, goal, title, color, actions) {
     if (label) stats.append(el('small', '', label));
   }
   choice.append(field, description, open);
-  card.append(grid, stats, choice);
+  stats.append(choice);
+  card.append(grid, stats);
   return card;
 }
 

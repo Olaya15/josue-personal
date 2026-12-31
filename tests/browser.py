@@ -234,6 +234,9 @@ def exercise(browser, width, extended):
 
     # El nombre intencionadamente contiene texto que parece HTML.
     title = "Ensayo <em>de prueba</em>"
+    expect(page.locator('#dailyMessage')).to_be_visible()
+    expect(page.locator('#addActivity')).to_be_hidden()
+    navigate(page,'routine')
     page.locator("#addActivity").click()
     page.locator("#title").fill(title)
     page.locator("#start").fill("00:50")

@@ -320,3 +320,12 @@ fieldset input:focus-visible+span { outline:2px solid var(--gold) }
 
 :root { --horizon:url(./horizon.svg?v=24) }
 @media (prefers-reduced-motion:reduce) { :root { --horizon:url(./horizon-static.svg) } }
+
+#todayPage .hero>div:first-child { min-width:0 }
+#dailyPurpose { margin-top:18px; max-width:45ch; padding-left:13px; border-left:2px solid var(--gold); overflow-wrap:anywhere; text-shadow:0 1px 4px #0c1119 }
+#dailyMessage { color:#f4d399; font-size:.94rem; line-height:1.45 }
+#dailyGoal { display:block; margin-top:5px; color:#e1e8ef; font-size:.8rem }
+@media(prefers-reduced-motion:no-preference) {
+ #dailyPurpose { animation:morningLight .65s ease-out both }
+ @keyframes morningLight { from { opacity:0; transform:translateY(5px) } }
+}

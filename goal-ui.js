@@ -112,13 +112,12 @@ function goalCard(g, today, actions, data) {
           ),
         );
       }
-      card.append(button('Ver rutina', 'practiceLink', actions.routine));
     } else
       card.append(
         el(
           'p',
           'practicePlan',
-          'Vincula una actividad de Rutina o crea una aquí para empezar a sumar tiempo.',
+          'En Rutina, vincula una actividad a esta meta para empezar a sumar tiempo.',
         ),
       );
     if (data.reviews) {
@@ -128,7 +127,7 @@ function goalCard(g, today, actions, data) {
           due ? 'primary' : 'secondary',
           () => actions.review(g),
         ),
-        button('Añadir actividad', 'secondary', () => actions.schedule(g)),
+        button('Ver rutina', 'secondary', actions.routine),
       );
     }
     controls.append(button('Completar meta', 'practiceLink', () => actions.transition(g)));

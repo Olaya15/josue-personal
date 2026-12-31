@@ -48,12 +48,16 @@ def exercise(browser):
     page.locator('.goalTabs button').first.click()
     expect(page.locator('.goalCard')).to_contain_text('Revisión pendiente')
     for name,start,end in [('Conversación','00:00','00:30'),('Lectura','00:31','01:06')]:
-        page.locator('.goalControls').get_by_text('Añadir actividad').click()
+        page.locator('.goalControls').get_by_text('Ver rutina').click()
+        page.click('#addActivity')
+        page.select_option('#activityGoal',backend.tables['ascenso_goals'][0]['id'])
         assert page.locator('#activityGoal').input_value()==backend.tables['ascenso_goals'][0]['id']
         page.fill('#title',name)
         page.fill('#start',start)
         page.fill('#end',end)
         page.click('#saveActivity')
+        expect(page.locator('#routine')).to_contain_text(name)
+        navigate(page,'goals')
         expect(page.locator('.goalCard')).to_contain_text(name)
     navigate(page, 'today')
     expect(page.locator('#dayClock')).to_contain_text('CDMX')

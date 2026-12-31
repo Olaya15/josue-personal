@@ -80,3 +80,7 @@ Elige 7 días, 30 días o mes. SER muestra cumplimiento por día y hora programa
 Los cálculos usan solo registros disponibles. Las omisiones, días futuros y pendientes de hoy cuya hora aún no llega quedan fuera. Los días activos cuentan al menos una actividad completada. Los cambios se comparan con el periodo anterior cuando ambos tienen actividad evaluable. Las observaciones sobre horarios requieren tres días por franja. La duración registrada puede proceder del horario o de una corrección manual. Las prácticas antiguas usan el horario vigente y el plan puede estar incompleto. El tiempo solapado se suma por actividad.
 
 Solo para indicadores numéricos, ejecuta una vez [005_review_indicators.sql](supabase/migrations/005_review_indicators.sql) después del SQL 004. En Metas → Revisar avance escribe hasta ocho líneas como `Distancia (km) = 3,5`. Mantén el nombre y la unidad en la siguiente revisión para ver la comparación. Las fotos y los indicadores siguen las políticas de privacidad de la revisión.
+
+## Intención diaria
+
+En Hoy aparece una frase del ciclo de 31 mensajes que cambia según la fecha de Ciudad de México. Si hay metas activas, se muestra una por rotación diaria. La selección se calcula en el dispositivo. La creación de actividades se concentra en Rutina. Desde Metas, pulsa Ver rutina y elige la meta en el formulario de actividad.

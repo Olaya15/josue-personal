@@ -179,7 +179,7 @@ function dial({ slots, minute, current }, time) {
   return face;
 }
 
-function renderClock(items, now, change, add) {
+function renderClock(items, now, change) {
   const clock = dayClock(items, now.time);
   const { current, next, past, minute } = clock;
   const slot = current || next || past.at(-1);
@@ -204,7 +204,6 @@ function renderClock(items, now, change, add) {
         pending ? 'Quedan actividades sin horario' : items.length ? 'Día registrado' : 'Sin actividades hoy',
       ),
     );
-    if (!items.length) actions.append(button('Añadir actividad', 'secondary', add));
   } else {
     const { item, start, end } = slot;
     const goal = item.goal || item.linked;
@@ -240,11 +239,11 @@ function renderClock(items, now, change, add) {
   if (actions.childElementCount) panel.append(actions);
 }
 
-export function renderToday(data, now, name, change, add, note) {
+export function renderToday(data, now, name, change, openRoutine, note) {
   const { day, items, kind, percent, done, pending, skipped, minutes } = data;
   const today = day === now.day;
   $('dayClock').hidden = !today;
-  if (today) renderClock(items, now, change, add);
+  if (today) renderClock(items, now, change);
   const future = day > now.day;
   const greeting =
     now.time < '12:00' ? 'Buenos días' : now.time < '19:00' ? 'Buenas tardes' : 'Buenas noches';
@@ -270,7 +269,7 @@ export function renderToday(data, now, name, change, add, note) {
   if (!items.length) {
     const empty = el('div', 'empty');
     empty.append(icon('calendar'), el('p', '', emptyText[kind]));
-    if (today || future) empty.append(button('Configurar mi rutina', 'secondary', add));
+    if (today || future) empty.append(button('Ir a Rutina', 'secondary', openRoutine));
     $('tasks').append(empty);
   }
   $('criteria').textContent = !items.length
@@ -354,7 +353,7 @@ export function renderWeek(day, at, onDay) {
   );
 }
 
-export function renderRoutine(activities, archived, edit, archive, add) {
+export function renderRoutine(activities, archived, edit, archive) {
   $('archived').textContent = archived ? 'Ver activas' : 'Ver archivadas';
   const list = activities
     .filter((a) => a.active !== archived)
@@ -402,7 +401,6 @@ export function renderRoutine(activities, archived, edit, archive, add) {
         archived ? 'Sin actividades archivadas.' : 'Elige una actividad y los días en que se repite.',
       ),
     );
-    if (!archived) div.append(button('Añadir actividad', 'secondary', add));
     $('routine').append(div);
   }
 }

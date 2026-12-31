@@ -225,3 +225,44 @@ export function dayClock(items, time) {
   const past = pending.filter((s) => s.end <= minute);
   return { minute, slots, current, next, past };
 }
+
+const messages = [
+  'Hay que SER para poder HACER y por consecuencia TENER.',
+  '¿Qué decisión de hoy te gustaría agradecerte mañana?',
+  'Cada vez que vuelves, practicas la persona que quieres ser.',
+  'De todo lo que imaginaste para tu vida, ¿qué cabe en los próximos diez minutos?',
+  'Tu punto de partida también merece una foto. Algún día querrás volver a verlo.',
+  'Mejoremos las consecuencias.',
+  'Elige una promesa pequeña que puedas cumplirte hoy.',
+  '¿Qué haces ahora con facilidad que antes te daba miedo intentar?',
+  'También hay días para recuperar fuerzas. Son parte del ascenso.',
+  'Hoy puedes darle un lugar en tu agenda a algo que llevas tiempo soñando.',
+  'Lo que repites en silencio también cambia tu historia.',
+  'Si ayer fue difícil, hoy puedes empezar con algo sencillo.',
+  '¿Qué quieres poder hacer dentro de un año? Practica una parte hoy.',
+  'La confianza en ti también se construye cumpliendo pequeñas promesas.',
+  'Cuando el camino parezca largo, recuerda hasta dónde has llegado.',
+  'Dale a tu propósito unos minutos de atención completa.',
+  '¿Qué aprendiste en tu último intento que puedas usar hoy?',
+  'Una pausa puede ayudarte a elegir mejor tu siguiente paso.',
+  'Tu primera versión de algo puede ser imperfecta. Dale espacio para existir.',
+  '¿Qué parte de tu rutina te hace sentir más cerca de quien quieres ser?',
+  'Hoy también cuenta lo que haces por cuidar de ti.',
+  'Hay sueños que empiezan con cinco minutos y un poco de curiosidad.',
+  'Haz algo que te gustaría recordar cuando leas tu diario dentro de un año.',
+  'Volver después de una pausa es una forma de constancia.',
+  '¿Qué puedes dejar preparado hoy para que mañana sea más fácil empezar?',
+  'El tiempo que eliges dedicarte también dice cuánto te valoras.',
+  'Hoy puedes intentar de otra manera eso que ayer se te resistió.',
+  'Detente un momento y reconoce algo que ya cambió en ti.',
+  'Cada práctica te permite descubrir algo nuevo de lo que eres capaz.',
+  '¿Qué sueño tuyo merece un espacio en este día?',
+  'La vida que quieres también sucede mientras la construyes.',
+];
+
+export function dailyPurpose(day, goals) {
+  const index = Math.floor(civilDate(day).getTime() / 86400000);
+  const active = goals.filter((g) => g.started_on && g.started_on <= day && !g.finished_on);
+  const pick = (list) => (list.length ? list[((index % list.length) + list.length) % list.length] : null);
+  return { message: pick(messages), goal: pick(active)?.title || '' };
+}

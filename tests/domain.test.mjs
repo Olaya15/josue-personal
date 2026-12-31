@@ -224,3 +224,22 @@ test('separar una falta de un descanso y conservar el enlace de la captura', () 
   assert.equal(view.percent, 0);
   assert.equal(view.items[0].goal_id, 'g');
 });
+
+test('la frase es estable por fecha y solo muestra metas activas', async () => {
+  const { dailyPurpose } = await import('../domain.js');
+  const goals = [
+    { title: 'Antes', started_on: '2020-01-01', finished_on: today },
+    { title: 'Después' },
+    { title: 'Actual', started_on: today },
+  ];
+  const messages = new Set();
+  for (let i = 0; i < 31; i++) {
+    const date = shift(today, i);
+    const purpose = dailyPurpose(date, goals);
+    assert.equal(purpose.goal, 'Actual');
+    assert.equal(purpose.message, dailyPurpose(date, []).message);
+    messages.add(purpose.message);
+  }
+  assert.equal(messages.size, 31);
+  assert.equal(dailyPurpose(today, []).goal, '');
+});

@@ -1,7 +1,7 @@
 import { db } from './client.js';
 import { setupRecovery } from './recovery.js';
 import { createStore } from './data.js';
-import { buildDay, plannedMinutes, mexicoNow, shift, weekStart } from './domain.js';
+import { dailyPurpose, buildDay, plannedMinutes, mexicoNow, shift, weekStart } from './domain.js';
 import {
   $,
   icon,
@@ -80,7 +80,7 @@ function header() {
         format(shift(weekStart(day), 6), short)
       : format(day, { weekday: 'short', ...short });
   $('dateControls').hidden = ['routine', 'goals', 'year'].includes(page);
-  $('addActivity').hidden = page === 'goals' || page === 'year';
+  $('addActivity').hidden = page !== 'routine';
   $('addGoal').hidden = page !== 'goals' || !data?.goals;
   $('addGoal').disabled = loading || !!writing.size;
   $('yearPage').hidden = page !== 'year';
@@ -126,7 +126,12 @@ function render() {
   switch (page) {
     case 'today': {
       const view = at(day);
-      renderToday(view, now, userName(), changeStatus, () => edit(), note);
+      renderToday(view, now, userName(), changeStatus, () => navigate('routine'), note);
+      const purpose = dailyPurpose(now.day, data.focus);
+      $('dailyPurpose').hidden = day !== now.day;
+      $('dailyMessage').textContent = purpose.message;
+      $('dailyGoal').hidden = !purpose.goal;
+      $('dailyGoal').textContent = purpose.goal ? 'Tu meta · ' + purpose.goal : '';
       const reviewsDue = data.focus.filter(
         (g) => stage(g) === 'active' && g.due_date <= now.day && !g.reviews.some((r) => r.day >= g.due_date),
       );
@@ -154,7 +159,6 @@ function render() {
         filter: filterGoals,
         log: recordPractice,
         review: reviewGoal,
-        schedule: (g) => edit(null, g.id),
         routine: () => navigate('routine'),
         edit: editGoal,
         transition: transitionGoal,
@@ -193,7 +197,7 @@ function render() {
           goalName: g.finished_on ? 'Lograda · ' + g.title : g.title,
         });
       }
-      renderRoutine(rows, archived, edit, archive, () => edit());
+      renderRoutine(rows, archived, edit, archive);
       break;
     }
     case 'stats':
@@ -706,7 +710,8 @@ $('openYear').onclick = () => openYear(Math.min(Number(day.slice(0, 4)), Number(
 $('addGoal').onclick = () => editGoal();
 
 let legacy;
-function edit(a, goalId = null) {
+function edit(a) {
+  if (page !== 'routine') return;
   if (loading || writing.size) return feedback('Espera a que termine la sincronización.');
   const copying = a?.closed && a.legacy;
   if (copying) {
@@ -726,7 +731,7 @@ function edit(a, goalId = null) {
     .filter((g) => stage(g) === 'active')
     .map((g) => new Option(areas[g.area][0] + ' · ' + g.title, g.id));
   $('activityGoal').replaceChildren(new Option('Sin meta', ''), ...options);
-  $('activityGoal').value = goalId || a?.goal_id || '';
+  $('activityGoal').value = a?.goal_id || '';
   if (!$('activityGoal').value) $('activityGoal').value = '';
   $('activityGoal').onchange = () => {
     $('linkHint').hidden = !$('activityGoal').value;
@@ -905,6 +910,8 @@ function session(next) {
     'reviewError',
     'dayClock',
     'editHint',
+    'dailyMessage',
+    'dailyGoal',
     'greeting',
     'previewNote',
     'tasks',

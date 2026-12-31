@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="./icons/180.png">
   <meta name="apple-mobile-web-app-title" content="Ascenso">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./style.css?v=30">
+  <link rel="stylesheet" href="./style.css?v=51">
   <link rel="stylesheet" href="./stats.css">
   <link rel="stylesheet" href="./goals.css?v=40">
 </head>
@@ -96,7 +96,7 @@
         <div class="actions">
           <button id="refresh" data-icon="refresh" class="icon" aria-label="Actualizar" title="Actualizar"></button>
           <button id="addGoal" class="primary" aria-label="Nueva meta" hidden><i data-icon="plus"></i><span>Nueva meta</span></button>
-          <button id="addActivity" class="primary" aria-label="Nueva actividad"><i data-icon="plus"></i><span>Nueva actividad</span></button>
+          <button hidden id="addActivity" class="primary" aria-label="Nueva actividad"><i data-icon="plus"></i><span>Nueva actividad</span></button>
         </div>
       </header>
       <div id="dateControls">
@@ -114,7 +114,10 @@
               <div class="eyebrow" id="summaryLabel"></div>
               <h2 id="greeting"></h2>
               <div id="summary"></div>
-              <p class="caption panelPhrase">Hay que <strong>SER</strong> para poder <strong>HACER</strong> y por consecuencia <strong>TENER</strong>.</p>
+              <div id="dailyPurpose" hidden>
+                <p id="dailyMessage"></p>
+                <small id="dailyGoal"></small>
+              </div>
             </div>
             <div class="ring" id="ring">
               <svg viewBox="0 0 120 120" aria-hidden="true">

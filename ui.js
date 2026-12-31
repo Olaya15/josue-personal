@@ -15,6 +15,17 @@ export const pillars = [
 ];
 
 const paths = {
+  goals: 'M2 20 12 4l10 16H2Zm6-1 4-7 2 3 1-1 4 6',
+  year: 'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',
+  body: 'M3 12h4l3-7 4 14 3-7h4M2 6v12m20-12v12',
+  wealth: 'M3 7h18v13H3zM3 7l14-4v4m4 4h-6v5h6',
+  tech: 'M3 4h18v13H3zM7 21h10m-5-4v4m-3-13-3 3 3 3m6-6 3 3-3 3',
+  presence: 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0',
+  languages: 'M2 5h12M8 2v3m3 0c0 5-4 10-9 12M5 9l6 6m1 6 5-12 5 12m-8-4h6',
+  mind: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+  discipline: 'M21 12a9 9 0 1 1-9-9M12 7a5 5 0 1 0 5 5m-5 0 9-9m-5 0v5h5',
+  inner: 'M12 21Q2 20 2 9q10 1 10 12Zm0 0q10-1 10-12-10 1-10 12ZM8 10l4-7 4 7',
+  art: 'M4 17 17 4l3 3L7 20H4zM14 7l3 3M4 20h16',
   sun: 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5 M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
   lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2',
   eye: 'M2 12Q12-3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
@@ -74,11 +85,11 @@ export function format(day, options = { weekday: 'long', day: 'numeric', month: 
   return value[0].toUpperCase() + value.slice(1);
 }
 
-const duration = (minutes) =>
+export const duration = (minutes) =>
   [minutes >= 60 && Math.floor(minutes / 60) + ' h', minutes % 60 && (minutes % 60) + ' min']
     .filter(Boolean)
-    .join(' ');
-const statuses = { completed: 'Completada', skipped: 'Omitida', pending: 'Pendiente' };
+    .join(' ') || '0 min';
+const statuses = { completed: 'Completada', skipped: 'Omitida', pending: 'Pendiente', missed: 'Sin cumplir' };
 const emptyText = {
   future: 'Aún no hay actividades previstas.',
   missing: 'No hay registros de esta fecha.',
@@ -93,8 +104,16 @@ function task(item, future, change) {
   const info = el('div', 'taskName');
   info.append(
     el('strong', '', title),
-    el('small', '', [future ? 'Programada' : statuses[status], ...pillars].join(' · ')),
+    el(
+      'small',
+      '',
+      [future ? 'Programada' : statuses[status], ...(item.goal ? [item.goal.title] : pillars)].join(' · '),
+    ),
   );
+  if (item.goal && !future) {
+    const label = item.actual_minutes ? duration(item.actual_minutes) + ' · Editar' : 'Registrar práctica';
+    info.append(button(label, 'practiceLink', () => change(item, 'record')));
+  }
   row.append(time, info);
   if (!future) {
     const done = status === 'completed',

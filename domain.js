@@ -108,7 +108,7 @@ function percentage(done, total) {
   return total ? Math.round((done * 100) / total) : null;
 }
 
-export function buildDay(day, activities, logs, now = mexicoNow()) {
+export function buildDay(day, activities, logs, now = mexicoNow(), practices = []) {
   civilDate(day);
   const future = day > now.day;
   const byId = new Map();
@@ -138,7 +138,7 @@ export function buildDay(day, activities, logs, now = mexicoNow()) {
       });
     }
   }
-  const items = [...byId.values()].sort(
+  const items = [...byId.values(), ...practices].sort(
     (a, b) =>
       (a.start_time ?? '99').localeCompare(b.start_time ?? '99') || a.title.localeCompare(b.title, 'es'),
   );
@@ -153,7 +153,8 @@ export function buildDay(day, activities, logs, now = mexicoNow()) {
       skipped++;
       continue;
     }
-    if (item.start_time && item.end_time) {
+    if (item.goal) minutes += item.goal.minutes;
+    else if (item.start_time && item.end_time) {
       minutes += Math.max(0, minuteOfDay(item.end_time) - minuteOfDay(item.start_time));
     }
     if (item.status === 'completed') {
@@ -161,7 +162,12 @@ export function buildDay(day, activities, logs, now = mexicoNow()) {
       total++;
     } else {
       pending++;
-      if (day < now.day || (!future && (!item.start_time || item.start_time <= now.time))) total++;
+      if (
+        item.status === 'missed' ||
+        day < now.day ||
+        (!future && (!item.start_time || item.start_time <= now.time))
+      )
+        total++;
     }
   }
   let kind;

@@ -8,8 +8,16 @@ Agenda personal en español para móvil y escritorio. Sitio estático en GitHub 
 2. En **Rutina**, añade una actividad, su horario y los días en que se repite. Puedes editar, archivar y reactivar. Las instancias ya registradas se conservan.
 3. En **Hoy**, toca el cuadro para completar o desmarcar y el signo menos para omitir. Cada toque actualiza la pantalla y guarda el cambio. Si falla, se revierte el indicador y se muestra un aviso. Pulsa **Actualizar** para consultar el servidor.
 4. Abre **Semana** o toca una fecha de **Progreso** para consultar la agenda correspondiente. Las fechas futuras son una previsión.
-5. En **Diario**, guarda tu nota antes de salir. Puedes cambiar de sección o fecha sin perder el borrador. **Exportar registros** descarga las cinco tablas de la cuenta en JSON, sin incluir borradores. Protege ese archivo.
+5. En **Diario**, guarda tu nota antes de salir. Puedes cambiar de sección o fecha sin perder el borrador. **Exportar registros** descarga los registros de la cuenta en JSON, incluidas las metas y prácticas si están habilitadas, sin incluir borradores. Protege ese archivo.
 6. En navegadores compatibles, usa **Añadir a pantalla de inicio**. Se necesita conexión para iniciar sesión, consultar y guardar registros.
+
+## Metas y panorama anual
+
+- El administrador ejecuta una vez [002_goals.sql](supabase/migrations/002_goals.sql) en el editor SQL de Supabase. Es independiente de la migración de rutina. Crea dos tablas con RLS por usuario y una clave compuesta que impide enlazar prácticas con metas ajenas. Si todavía faltan, se puede consultar el panorama de las rutinas existentes.
+- En **Metas**, elige un área, define un resultado, horas estimadas, fecha objetivo y horario. Cada meta activa genera su propia práctica en Hoy y Semana. Si ya existe una rutina equivalente, revisa el horario para evitar duplicar la planificación. Las actividades antiguas no se convierten en horas reales.
+- **Registrar tiempo** guarda el total real de la fecha, admitiendo correcciones. Se calcula el ritmo semanal necesario con los minutos restantes y los días naturales hasta el objetivo, incluido hoy. La semana empieza el lunes. Completar la meta es una decisión explícita. Abre Próximas para activar la siguiente.
+- **Progreso → Panorama anual** incluye una fila por actividad registrada y por meta iniciada. Cada cuadro representa una fecha. Los días de práctica sin registro se distinguen de los incumplidos. En la rutina, los pendientes pasados se cuentan como incumplidos conforme al historial existente. La racha anual cuenta sesiones, omite descansos y se reinicia al fallar o faltar un registro previsto de meta.
+- Las prácticas guardan fecha, resultado y minutos. El nombre y el horario visibles provienen del plan actual de la meta. Los días de práctica y el área quedan fijos al activarla. La distribución por área suma minutos de prácticas registradas y no estima tiempo para las actividades antiguas.
 
 ## Recuperar la contraseña
 
@@ -28,6 +36,7 @@ npm ci --ignore-scripts
 npm run build
 npm test
 npm run test:browser
+python3 tests/goals_browser.py
 python3 tests/recovery.py
 python3 tests/pwa.py
 ```
@@ -54,4 +63,4 @@ python3 tests/pwa.py
 4. Ejecuta la comprobación pública. En un proyecto de prueba equivalente, verifica con dos cuentas independientes que cada una puede guardar y recargar su actividad y nota. Con el token de usuario gestionado por cada sesión, verifica por la API que leer o modificar filas de la otra devuelve cero filas o una denegación y que insertar a nombre de la otra falla. Confirma desde la cuenta propietaria que nada cambió. No uses datos personales para probar.
 5. Tras validar, integra la rama revisada en `main`. Pages sirve la raíz con HTTPS. Comprueba el despliegue, el inicio de sesión, los registros existentes y el respaldo desde un móvil. La integración del código no ejecuta SQL.
 
-La gestión avanzada de objetivos, RPG, frecuencia mensual, reprogramación entre fechas y reconciliación de cambios sin conexión quedan fuera de esta entrega.
+RPG, frecuencia mensual, reprogramación entre fechas y reconciliación de cambios sin conexión quedan fuera de esta entrega.

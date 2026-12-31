@@ -1,0 +1,47 @@
+import { PGlite } from '@electric-sql/pglite';
+import { readFile } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+test('metas y minutos aislados por cuenta, incluso al enlazar registros', async (t) => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec(`
+    create role anon;
+    create role authenticated;
+    create schema auth;
+    create table auth.users(id uuid primary key);
+    create function auth.uid() returns uuid language sql as 'select current_setting(''test.uid'')::uuid';
+    grant usage on schema auth to authenticated;
+    insert into auth.users values (gen_random_uuid()), (gen_random_uuid());
+  `);
+  const [first, second] = (await db.query('select id from auth.users')).rows;
+  await db.exec(await readFile(new URL('../supabase/migrations/002_goals.sql', import.meta.url), 'utf8'));
+  await db.exec('set role anon');
+  for (const table of ['ascenso_goals', 'ascenso_entries'])
+    await assert.rejects(db.query('select * from ' + table), /permission denied/);
+  await db.exec(`set role authenticated; set test.uid = '${first.id}'`);
+  const goal = (
+    await db.query(
+      `insert into ascenso_goals
+    (user_id,title,area,activity,target_minutes,due_date,start_time,minutes,weekdays,started_on)
+    values ($1,'Meta','ART','Dibujo',300,current_date,'10:00',15,'{1,2}',current_date) returning id`,
+      [first.id],
+    )
+  ).rows[0];
+  const insert = `insert into ascenso_entries values ($1,$2,current_date,'completed',20)
+    on conflict(user_id,goal_id,day) do update set actual_minutes=30`;
+  await db.query(insert, [first.id, goal.id]);
+  await db.query(insert, [first.id, goal.id]);
+  assert.equal(
+    (await db.query('select sum(actual_minutes) as minutes from ascenso_entries')).rows[0].minutes,
+    30,
+  );
+  await db.exec(`set test.uid = '${second.id}'`);
+  for (const table of ['ascenso_goals', 'ascenso_entries']) {
+    assert.equal((await db.query('select * from ' + table)).rows.length, 0);
+    assert.equal((await db.query('update ' + table + ' set user_id=user_id')).affectedRows, 0);
+  }
+  await assert.rejects(db.query(insert, [first.id, goal.id]), /row-level security/);
+  await assert.rejects(db.query(insert, [second.id, goal.id]), /foreign key/);
+});

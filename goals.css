@@ -1,0 +1,83 @@
+#goalsPage, #yearPage { margin-top:22px }
+.focusHero h2 { margin-bottom:8px }
+.focusHero p { color:#d3dfeb }
+.focusHero .secondary { margin-top:15px; background:#141e2de6 }
+.focusLayout { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(310px,1fr); gap:var(--gap) }
+.goalStack, #yearPage { display:grid; gap:var(--gap); align-content:start; min-width:0 }
+.goalTabs { justify-self:start; max-width:100%; flex-wrap:wrap }
+.goalTabs button { padding:9px 12px }
+.goalStack .panel + .panel, #yearPage .panel + .panel { margin-top:0 }
+.goalCard,.annualCard,#practiceTitle { overflow-wrap:anywhere }
+.goalCard .panelHead:first-child { margin-bottom:20px }
+.goalName { flex:1; min-width:0; overflow-wrap:anywhere }
+.goalName h3 { font-size:1.15rem; margin-top:4px }
+.areaBadge { padding:11px; display:grid; border-radius:12px; color:var(--accent); background:color-mix(in srgb,var(--accent) 10%,transparent) }
+.areaBadge .glyph { width:24px; height:24px }
+.goalName small,.areaPercent { color:var(--accent) }
+.hourBar,.focusTrack { display:flex; background:#304054; overflow:hidden; border-radius:8px; height:8px; margin:10px 0 15px }
+.hourBar div { background:var(--accent) }
+.focusTrack { gap:3px; margin:18px 0 }
+.focusTrack ~ .panelHead { margin-top:12px; font-size:.85rem }
+.areaDot { width:9px; height:9px; border-radius:50% }
+.practicePlan,.pace { margin:6px 0; font-size:.85rem }
+.pace { color:var(--gold) }
+.goalControls { border-top:1px solid var(--line); display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:16px; padding-top:14px }
+.practiceLink { color:var(--gold); font-size:.85rem; padding:8px 0; min-height:36px }
+.practiceLink:hover { text-decoration:underline }
+.areaGrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; margin:14px 0 }
+.areaGrid button { flex-direction:column; gap:6px; border:1px solid var(--line); background:#1a2433; padding:13px 1px; font-size:.76rem }
+.areaGrid small { font-size:.71rem }
+.areaGrid .glyph { color:var(--accent) }
+.areaGrid button:hover,.areaGrid button[aria-pressed=true] { border-color:var(--accent) }
+dialog select { font:inherit; font-size:1rem; color:inherit; background:#101721; border:1px solid #354253; border-radius:10px; padding:12px; width:100%; margin-top:6px }
+#goalDays { display:flex; margin-top:8px; gap:5px }
+#goalDays label { flex:1 }
+#practiceSchedule:disabled { opacity:.7 }
+.panoramaLink { margin-top:12px }
+.panoramaLink .caption { margin:0 }
+.annualLegend,.annualStats,.yearChoice { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center }
+.annualLegend small { display:flex; align-items:center; gap:6px }
+.annualLegend .heat { width:12px; cursor:default }
+.annualLegend + .caption { margin-top:0 }
+.annualCard .areaPercent { font-size:1.5rem }
+.heatmap { display:grid; grid-template-columns:16px repeat(var(--weeks),minmax(0,1fr)); gap:3px; align-items:center; margin:18px 0 }
+.heatmap span { white-space:nowrap; color:var(--muted); font-size:.65rem; line-height:1 }
+.heat { display:block; aspect-ratio:1; border-radius:3px; background:#243043; cursor:pointer }
+.heat.completed { background:var(--accent,var(--green)) }
+.heat.missed { background:#ee8282 }
+.heat.skipped,.heat.rest { background:repeating-linear-gradient(130deg,#42536b 0 2px,transparent 2px 4px) }
+.heat.missing,.heat.unknown { background:transparent; box-shadow:inset 0 0 0 1px #38485e }
+.heat.pending { background:var(--gold) }
+.heat.future,.heat.outside { opacity:.45 }
+.heatmap .heat:hover,.heat.chosen { outline:1px solid white; outline-offset:1px }
+.yearChoice { border-top:1px solid var(--line); margin-top:16px; padding-top:12px; font-size:.84rem }
+.yearChoice input { width:auto; padding:6px; font-size:.82rem; min-height:38px }
+.yearChoice button { margin-left:auto }
+@media(min-width:901px) {
+  aside { overflow-y:auto; gap:clamp(16px,5vh,55px) }
+}
+@media(max-width:1050px) {
+  .goalTabs button { font-size:.76rem; padding:9px 7px }
+}
+@media(max-width:780px) {
+  .focusLayout { grid-template-columns:100% }
+  .goalStack { gap:14px }
+  .heatmap { gap:1.5px; grid-template-columns:10px repeat(var(--weeks),minmax(0,1fr)) }
+  .heatmap span { font-size:clamp(.48rem,2.2vw,.62rem) }
+  .heat { border-radius:1px }
+  .annualLegend,.annualStats,.yearChoice { gap:7px 11px }
+  .yearChoice span { width:100%; order:-1 }
+  .areaGrid button { padding:10px 0 }
+}
+@media(max-width:520px) {
+  nav button { font-size:clamp(.6rem,2.9vw,.73rem) }
+  #addGoal span { display:none }
+  #addGoal { width:44px; padding:0 }
+  .goalControls { gap:5px 12px }
+  .goalControls button { padding-inline:4px; font-size:.78rem }
+  .focusHero { background-size:auto,auto,85% auto; background-position:0,0,right 50% }
+  .focusHero h2 { max-width:65% }
+  .goalTabs button { font-size:.72rem; padding:9px 6px }
+  .goalName h3 { font-size:1rem }
+  #goalEditor .pair { grid-template-columns:1fr }
+}

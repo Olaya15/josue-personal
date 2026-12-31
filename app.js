@@ -353,7 +353,7 @@ async function write(key, operation, { rollback, alert, reload } = {}) {
 
 async function saveResult(owner, item, status, minutes, reason = item.reason) {
   if (!data.plans) reason = undefined;
-  else if (!['missed', 'skipped'].includes(status)) reason = null;
+  else if (status !== 'missed') reason = null;
   const goal = item.goal || item.linked;
   // Update the local view only from the row returned by Supabase. A check
   // needs one write even when the goal already spans several years.
@@ -658,7 +658,7 @@ $('reviewForm').onsubmit = (e) => {
 };
 function practiceFields() {
   const show = !!practice.goal && $('practiceStatus').value === 'completed';
-  $('reasonLabel').hidden = !data.plans || !['missed', 'skipped'].includes($('practiceStatus').value);
+  $('reasonLabel').hidden = !data.plans || $('practiceStatus').value !== 'missed';
   $('actualLabel').hidden = !show;
   $('actualMinutes').disabled = !show;
   $('practiceHint').textContent = !practice.goal

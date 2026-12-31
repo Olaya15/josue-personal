@@ -41,7 +41,7 @@ dialog select { font:inherit; font-size:1rem; color:inherit; background:#101721;
 .heat { display:block; aspect-ratio:1; border-radius:3px; background:#243043; cursor:pointer }
 .heat.completed { background:var(--accent,var(--green)) }
 .heat.missed { background:#ee8282 }
-.heat.skipped,.heat.rest { background:repeating-linear-gradient(130deg,#42536b 0 2px,transparent 2px 4px) }
+.heat.rest { background:repeating-linear-gradient(130deg,#42536b 0 2px,transparent 2px 4px) }
 .heat.missing,.heat.unknown { background:transparent; box-shadow:inset 0 0 0 1px #38485e }
 .heat.pending { background:var(--gold) }
 .heat.future,.heat.outside { opacity:.45 }
@@ -93,7 +93,7 @@ nav [data-page=year] span:last-child { display:none }
 .dial .track { stroke:#354255 }
 .dial .completed { stroke:var(--green) }
 .dial .missed { stroke:#ef9090 }
-.dial .skipped { stroke:var(--muted) }
+
 .dial .current { stroke:#ffda93; stroke-width:10 }
 .dial .elapsed { stroke:var(--gold); stroke-width:1 }
 .dial .hand { stroke:white; stroke-width:12 }
@@ -159,7 +159,7 @@ dialog textarea { margin-top:6px; resize:vertical }
 .results .check::before { display:none }
 .results .check[aria-pressed=true] { background:#204437; color:#acf4cc }
 .results .miss[aria-pressed=true] { background:#502c32; color:#ffb9bb }
-.results .skip[aria-pressed=true],.heat.skipped { background:#415572; color:white }
+
 .heat.rest { background:repeating-linear-gradient(130deg,#627a99 0 2px,transparent 2px 4px) }
 .heat.outside { background:transparent; box-shadow:inset 0 0 0 1px #293442 }
 #dayReasons p { white-space:pre-wrap; overflow-wrap:anywhere; padding:10px; border-left:2px solid var(--gold); margin:10px 0 }

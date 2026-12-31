@@ -270,9 +270,9 @@ def exercise(browser, width, extended):
         assert instance["status"] == status
         expect(check).to_be_enabled()
         expect(check).to_have_attribute("aria-pressed", str(status == "completed").lower())
-        expect(tasks.locator(".skip")).to_have_attribute("aria-pressed", str(status == "skipped").lower())
+        expect(tasks.locator(".skip")).to_have_count(0)
         expect(page.locator("#percent")).to_have_text(
-            {"completed": "100%", "pending": "0%", "skipped": "—"}[status]
+            {"completed": "100%", "pending": "0%"}[status]
         )
 
     state.fail_next = ("PATCH", "activity_logs")
@@ -293,8 +293,7 @@ def exercise(browser, width, extended):
     other.locator("#refresh").click()
     expect(other.locator("#tasks .check")).to_have_attribute("aria-pressed", "false")
     peer.close()
-    change(tasks.locator(".skip"), "skipped")
-    change(tasks.locator(".skip"), "pending")
+
     assert len(state.tables["activity_logs"]) == 1
 
     # Un cambio de estado no debe borrar un borrador del diario.

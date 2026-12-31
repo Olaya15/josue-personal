@@ -170,7 +170,7 @@ export function createStore(db, userId) {
   }
 
   async function setStatus(activityId, day, status, timing) {
-    if (!['pending', 'completed', 'skipped'].includes(status)) throw new Error('Estado inválido.');
+    if (!['pending', 'completed'].includes(status)) throw new Error('Estado inválido.');
     const row = await confirm(
       db
         .from('activity_logs')
@@ -238,6 +238,7 @@ export function createStore(db, userId) {
   }
 
   async function recordPractice(goalId, day, status, minutes, reason) {
+    if (!['pending', 'completed', 'missed'].includes(status)) throw new Error('Estado inválido.');
     return confirm(
       db.from('ascenso_entries').upsert(
         {

@@ -17,7 +17,6 @@ test('Evolución separa tiempo, cumplimiento, descansos y sesiones futuras', () 
   };
   const day = buildDay(now.day, [], [], now, [
     item,
-    { ...item, status: 'skipped' },
     { ...item, status: 'pending', start_time: '15:00' },
     { ...item, status: 'missed' },
   ]);

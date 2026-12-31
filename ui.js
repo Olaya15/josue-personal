@@ -43,7 +43,6 @@ const paths = {
   edit: 'm4 16 12-12 4 4L8 20l-5 1zM13 7l4 4',
   download: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
   check: 'm5 12 5 5 9-10',
-  skip: 'M5 12h14',
   clock: 'M12 6v6l4 2m5-2a9 9 0 1 1-18 0 9 9 0 1 1 18 0',
   archive: 'M3 4h18v4H3zM5 8v12h14V8m-9 4h4',
 };
@@ -91,7 +90,6 @@ export const duration = (minutes) =>
     .join(' ') || '0 min';
 const statuses = {
   completed: 'Completada',
-  skipped: 'Descanso extra',
   pending: 'Pendiente',
   missed: 'Sin cumplir',
 };
@@ -119,7 +117,7 @@ function task(item, future, change) {
   if ((goal || item.canMarkMissed) && !future) {
     const label = item.reason
       ? 'Editar motivo'
-      : ['skipped', 'missed'].includes(status)
+      : status === 'missed'
         ? 'Editar resultado o motivo'
         : item.actual_minutes
           ? duration(item.actual_minutes) + ' · Editar'
@@ -141,7 +139,7 @@ function task(item, future, change) {
     }
     choice('completed', 'La hice', 'check');
     if (goal || item.canMarkMissed) choice('missed', 'No la hice', 'miss');
-    choice('skipped', 'Descanso extra', 'skip');
+
     row.append(controls);
   }
   return row;
@@ -236,7 +234,7 @@ function renderClock(items, now, change) {
       );
       if (item.goal || item.canMarkMissed)
         actions.append(button('No la hice', 'secondary', () => change(item, 'missed')));
-      actions.append(button('Descanso extra', 'secondary', () => change(item, 'skipped')));
+
       if (goal) actions.append(button('Ajustar tiempo', 'practiceLink', () => change(item, 'record')));
     }
     if (past.length && (current || next))
@@ -246,7 +244,7 @@ function renderClock(items, now, change) {
 }
 
 export function renderToday(data, now, name, change, openRoutine, note) {
-  const { day, items, kind, percent, done, pending, skipped, minutes } = data;
+  const { day, items, kind, percent, done, pending, minutes } = data;
   const today = day === now.day;
   $('dayClock').hidden = !today;
   if (today) renderClock(items, now, change);
@@ -259,8 +257,8 @@ export function renderToday(data, now, name, change, openRoutine, note) {
   $('summary').replaceChildren(
     ...[
       [done, 'Completadas'],
-      [pending + missed, future ? 'Previstas' : missed ? 'Sin completar' : 'Pendientes'],
-      [skipped, 'Descansos'],
+      [pending, future ? 'Previstas' : 'Pendientes'],
+      [missed, 'Sin cumplir'],
     ].map(([n, text]) => {
       const div = el('div');
       div.append(el('strong', '', n), el('span', '', text));
@@ -282,11 +280,9 @@ export function renderToday(data, now, name, change, openRoutine, note) {
     ? ''
     : future
       ? 'Vista previa de tu rutina. Puedes marcar las actividades cuando llegue el día.'
-      : kind === 'rest'
-        ? 'El descanso extra no afecta tu porcentaje.'
-        : today
-          ? '«No la hice» cuenta como falta. «Descanso extra» queda fuera del cálculo. Pulsa otra vez para desmarcar.'
-          : 'Puedes corregir los resultados de este día.';
+      : today
+        ? 'Los días sin programar son descansos. Las actividades pendientes al terminar el día cuentan como faltas.'
+        : 'Puedes corregir los resultados de este día.';
   const next = items.find(
     (i) => i.status === 'pending' && i.start_time && (!today || i.start_time > now.time),
   );

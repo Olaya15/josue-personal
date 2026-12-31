@@ -19,7 +19,7 @@ test('metas y minutos aislados por cuenta, incluso al enlazar registros', async 
   await db.exec(await readFile(new URL('../supabase/migrations/002_goals.sql', import.meta.url), 'utf8'));
   await db.exec(`
     create table activities(user_id uuid,id uuid default gen_random_uuid());
-    create table activity_logs(user_id uuid, day date);
+    create table activity_logs(user_id uuid, day date,status text default 'pending');
     alter table activities enable row level security;
     alter table activity_logs enable row level security;
     grant insert on activities,activity_logs to authenticated;
@@ -80,4 +80,25 @@ test('metas y minutos aislados por cuenta, incluso al enlazar registros', async 
   }
   await assert.rejects(db.query(insert, [first.id, goal.id]), /row-level security/);
   await assert.rejects(db.query(insert, [second.id, goal.id]), /foreign key/);
+  await db.exec(`reset role;
+    insert into activity_logs(user_id,day,status,reason) values ('${first.id}',current_date,'skipped','Motivo');
+    insert into ascenso_entries(user_id,goal_id,day,status,actual_minutes) values ('${first.id}','${goal.id}',current_date-1,'skipped',0);`);
+  await db.exec(
+    await readFile(new URL('../supabase/migrations/007_scheduled_rest.sql', import.meta.url), 'utf8'),
+  );
+  assert.equal((await db.query('select reason from activity_logs where missed')).rows[0].reason, 'Motivo');
+  assert.equal(
+    (await db.query("select count(*)::int as n from ascenso_entries where status='missed'")).rows[0].n,
+    1,
+  );
+  assert.equal(
+    (await db.query("select actual_minutes from ascenso_entries where status='completed'")).rows[0]
+      .actual_minutes,
+    30,
+  );
+  for (const table of ['ascenso_entries', 'activity_logs'])
+    await assert.rejects(
+      db.query('update ' + table + " set status='skipped' where actual_minutes is null or actual_minutes=0"),
+      /check constraint/,
+    );
 });

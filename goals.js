@@ -27,7 +27,8 @@ export function indexGoals(goals, entries, today, linkedLogs = [], reviews = [])
   for (const record of [...entries, ...linkedLogs]) {
     const g = index.get(record.goal_id);
     if (!g || record.day > today || record.status === 'pending') continue;
-    if (record.activity_id == null) g.records.set(record.day, record);
+    if (record.activity_id == null)
+      g.records.set(record.day, record.status === 'skipped' ? { ...record, status: 'missed' } : record);
     if (record.status === 'completed' && record.actual_minutes > 0) {
       g.total += record.actual_minutes;
       if (record.day >= monday) g.week += record.actual_minutes;
@@ -92,7 +93,7 @@ export function calendarDates(year) {
 export function calendarState(day, today, records, goal) {
   if (day > today) return 'future';
   const record = records.get(day);
-  if (record?.missed) return 'missed';
+  if (record?.missed || record?.status === 'skipped') return 'missed';
   if (record?.status === 'pending') return day < today ? 'missed' : 'pending';
   if (record) return record.status;
   if (!goal) return 'unknown';

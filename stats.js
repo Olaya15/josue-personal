@@ -91,8 +91,6 @@ export function renderMini(day, at, onDay) {
 function comparison(days, range, totals, at) {
   if (days[0].kind === 'future') return 'Las fechas futuras todavía no cuentan para tu avance.';
   if (!totals.recorded) {
-    if (days.some((d) => d.skipped))
-      return 'Los descansos no reducen tu avance. Aún no hay actividades evaluables.';
     return 'Aún no hay actividades evaluables. El avance aparecerá al iniciar o completar una actividad.';
   }
   const last = shift(days[0].day, -1);
@@ -172,8 +170,7 @@ export function analyze(days, now, goals) {
   for (const d of elapsed) {
     if (d.done) active++;
     for (const i of d.items) {
-      if (i.status === 'skipped' || (i.status === 'pending' && d.day === now.day && i.start_time > now.time))
-        continue;
+      if (i.status === 'pending' && d.day === now.day && i.start_time > now.time) continue;
       const done = i.status === 'completed';
       const key = i.activity_id;
       if (!habits.has(key)) habits.set(key, bucket(i.title));
@@ -492,8 +489,6 @@ export function renderStats(day, range, at, onDay, now, goals, notes) {
   );
   $('evolution').replaceChildren(ser, work, results(goals, current));
   $('chart').replaceChildren(bars(days, onDay));
-  $('details').replaceChildren(
-    el('small', '', 'Selecciona una barra para consultar el día. Descansos · ' + current.skipped),
-  );
+  $('details').replaceChildren(el('small', '', 'Selecciona una barra para consultar el día.'));
   renderPillars(days);
 }

@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./style.css?v=30">
   <link rel="stylesheet" href="./stats.css">
-  <link rel="stylesheet" href="./goals.css">
+  <link rel="stylesheet" href="./goals.css?v=40">
 </head>
 <body>
   <section id="login">
@@ -79,6 +79,7 @@
         <button data-page="routine"><i data-icon="repeat"></i>Rutina</button>
         <button data-page="goals"><i data-icon="goals"></i>Metas</button>
         <button data-page="stats"><i data-icon="chart"></i>Progreso</button>
+        <button data-page="year" aria-label="Panorama anual"><i data-icon="year"></i><span>Panorama anual</span><span>Año</span></button>
         <button data-page="journal"><i data-icon="book"></i>Diario</button>
       </nav>
       <div class="account">
@@ -124,6 +125,8 @@
               <span>Avance</span>
             </div>
           </div>
+          <div id="dueReminder" hidden></div>
+          <section id="dayClock" class="panel" aria-label="Reloj del día"></section>
           <div class="columns">
             <section class="panel agenda">
               <div class="panelHead"><h2>Agenda</h2><span id="planned"></span></div>
@@ -165,7 +168,7 @@
             </div>
             <div class="panelHead panoramaLink">
               <p class="caption panelPhrase">Mejoremos las consecuencias.</p>
-              <button id="openYear" class="secondary"><i data-icon="year"></i>Panorama anual</button>
+              <button id="openYear" class="primary"><i data-icon="year"></i>Panorama anual</button>
             </div>
             <div id="metrics"></div>
             <div id="chart"></div>
@@ -204,21 +207,34 @@
         <button type="button" class="icon" aria-label="Cerrar" data-icon="x"></button>
       </div>
       <label>Área<select id="goalArea" required></select></label>
-      <label>¿Qué quieres lograr?<input id="goalTitle" required maxlength="100" placeholder="Conversar 30 minutos en inglés"></label>
-      <div class="pair">
-        <label>Horas estimadas<input id="goalHours" type="number" min="0.5" max="10000" step="0.5" required></label>
-        <label>Fecha objetivo<input id="goalDue" type="date" max="9998-12-31" required></label>
-      </div>
-      <label>Actividad en la agenda<input id="goalActivity" required maxlength="100" placeholder="Practicar conversación"></label>
-      <div class="pair">
-        <label>Hora de inicio<input id="goalTime" type="time" required></label>
-        <label>Minutos por sesión<input id="goalMinutes" type="number" min="1" max="1440" required></label>
-      </div>
-      <fieldset id="practiceSchedule"><legend>Días de práctica</legend><div id="goalDays"></div></fieldset>
+      <label>¿Qué quieres lograr?<textarea id="goalTitle" rows="3" required maxlength="100" placeholder="Conversar en inglés sin depender del traductor"></textarea></label>
+      <label id="pointLabel">¿Desde dónde partes? (opcional)<textarea id="startingPoint" rows="3" maxlength="1200" placeholder="Hoy entiendo conversaciones cortas, pero me cuesta responder."></textarea></label>
+      <label>Fecha de revisión<input id="goalDue" type="date" max="9998-12-31" required></label>
+      <fieldset id="oldSchedule" hidden disabled>
+        <legend>Configuración anterior</legend>
+        <p class="caption">Hasta que se aplique el SQL 003, la base de datos requiere un horario y una estimación para toda la meta.</p>
+        <label>Horas para toda la meta<input id="oldHours" type="number" min="0.5" max="10000" step="0.5" required></label>
+        <label>Actividad<input id="oldActivity" maxlength="100" required></label>
+        <div class="pair">
+          <label>Inicio<input id="oldTime" type="time" value="08:00" required></label>
+          <label>Duración en minutos<input id="oldMinutes" type="number" min="1" max="1440" value="30" required></label>
+        </div>
+        <div id="oldDays" aria-label="Días de práctica"></div>
+      </fieldset>
       <label id="goalStageLabel">Estado<select id="goalStage"><option value="active">Activa desde hoy</option><option value="queued">Próxima</option></select></label>
       <p class="caption" id="goalHint"></p>
       <div role="alert" id="goalError"></div>
       <button class="primary" id="saveGoal">Guardar meta</button>
+    </form>
+  </dialog>
+  <dialog id="reviewEditor" aria-labelledby="reviewHeading">
+    <form id="reviewForm">
+      <div class="panelHead"><h2 id="reviewHeading">Revisar avance</h2><button type="button" class="icon" aria-label="Cerrar" data-icon="x"></button></div>
+      <p id="reviewTitle"></p>
+      <label>¿Qué lograste y qué sigue?<textarea id="reflection" rows="5" maxlength="2000" required placeholder="¿Qué puedes hacer hoy que antes te costaba?"></textarea></label>
+      <p class="caption">Guarda una reflexión por día. Puedes volver a editar la de hoy. Para cambiar la próxima fecha, edita la meta.</p>
+      <div role="alert" id="reviewError"></div>
+      <button class="primary">Guardar revisión</button>
     </form>
   </dialog>
   <dialog id="practiceEditor" aria-labelledby="practiceHeading">
@@ -232,7 +248,7 @@
         <option value="completed">Cumplí</option><option value="missed">No cumplí</option>
         <option value="skipped">Descansé</option><option value="pending">Quitar registro</option>
       </select></label>
-      <label id="actualLabel">Minutos reales del día<input id="actualMinutes" type="number" required min="1" max="1440"></label>
+      <label id="actualLabel">Minutos dedicados a esta actividad<input id="actualMinutes" type="number" required min="1" max="1440"></label>
       <p class="caption" id="practiceHint"></p>
       <div role="alert" id="practiceError"></div>
       <button class="primary" id="savePractice">Guardar registro</button>
@@ -244,8 +260,10 @@
       <label>Actividad<input id="title" required maxlength="150" placeholder="Nombre de la actividad"></label>
       <div class="pair">
         <label>Inicio<input id="start" type="time" required></label>
-        <label>Fin (opcional)<input id="end" type="time"></label>
+        <label><span id="endText">Fin (opcional)</span><input id="end" type="time"></label>
       </div>
+      <label id="linkLabel" hidden>Meta a la que suma tiempo<select id="activityGoal"></select></label>
+      <p id="linkHint" class="caption" hidden>Al marcarla como hecha se suma la duración entre inicio y fin. Si dejas el fin vacío, podrás indicar cuánto tiempo dedicaste al terminar.</p>
       <fieldset><legend>Repetir los días</legend><div id="weekdays"></div></fieldset>
       <div class="presets"><button type="button" data-week="1234567">Todos</button><button type="button" data-week="12345">Lun a vie</button><button type="button" data-week="67">Fin de semana</button></div>
       <div id="extra" hidden>

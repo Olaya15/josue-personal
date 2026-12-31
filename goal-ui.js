@@ -1,5 +1,5 @@
 import { $, el, button, format, icon, duration, weekLabels } from './ui.js';
-import { areas, stage, pace, annualSummary, calendarDates } from './goals.js';
+import { areas, stage, annualSummary, calendarDates } from './goals.js';
 import { weekday } from './domain.js';
 
 const dateFormatter = new Intl.DateTimeFormat('es-MX', {
@@ -23,7 +23,7 @@ function badge(area) {
   return node;
 }
 
-function goalCard(g, today, actions) {
+function goalCard(g, today, actions, data) {
   const card = el('article', 'panel goalCard');
   card.style.setProperty('--accent', areas[g.area][2]);
   const name = el('div', 'goalName');
@@ -35,57 +35,100 @@ function goalCard(g, today, actions) {
       button('Editar meta', 'icon', () => actions.edit(g), 'edit'),
     ),
   );
-  const hours = el('div');
-  hours.append(
-    el('strong', '', duration(g.total)),
-    el('small', '', ' de ' + duration(g.target_minutes) + ' previstas'),
-  );
-  const percent = Math.floor((g.total * 100) / g.target_minutes);
-  const progress = el('div', 'hourBar');
-  const fill = el('div');
-  fill.style.width = Math.min(100, percent) + '%';
-  progress.append(fill);
-  card.append(row(hours, el('strong', 'areaPercent', percent + '%')), progress);
-  const schedule = g.weekdays.map((i) => weekLabels[i - 1]).join(' ');
-  card.append(
-    el(
-      'p',
-      'practicePlan',
-      [g.activity, g.start_time.slice(0, 5), duration(g.minutes), schedule].join(' · '),
-    ),
-  );
   const controls = el('div', 'goalControls');
   const state = stage(g);
+  const reviewed = g.reviews.some((r) => r.day >= g.due_date);
+  const due = state === 'active' && g.due_date <= today && !reviewed;
   card.append(
     el(
       'p',
-      'practicePlan',
-      g.finished_on ? 'Lograda el ' + date(g.finished_on) : 'Objetivo · ' + date(g.due_date),
+      due ? 'reviewDue' : 'practicePlan',
+      g.finished_on
+        ? 'Lograda el ' + date(g.finished_on)
+        : (due ? 'Revisión pendiente' : reviewed ? 'Fecha revisada' : 'Fecha de revisión') +
+            ' · ' +
+            date(g.due_date),
     ),
   );
-  if (state === 'active') {
-    const { remaining, required, planned } = pace(g, today);
-    let advice = 'Horas previstas cubiertas. ¿Lograste tu objetivo?';
-    if (remaining && required == null) advice = 'Fecha vencida · Puedes ajustar tu plan.';
-    if (remaining && required != null) {
-      advice = duration(required) + ' por semana para llegar';
-      if (required > planned) advice += ' · Faltan ' + duration(required - planned) + ' en tu plan semanal';
+  if (g.starting_point) card.append(el('p', 'startingPoint', 'Punto de partida · ' + g.starting_point));
+  if (state !== 'queued') {
+    const metrics = el('div', 'invested');
+    for (const [value, label] of [
+      [duration(g.total), 'Acumulado'],
+      [duration(g.week), 'Esta semana'],
+      [g.daily.size, 'Días activos'],
+    ]) {
+      const valueBox = el('div');
+      valueBox.append(el('strong', '', value), el('small', '', label));
+      metrics.append(valueBox);
     }
-    card.append(
-      el('p', 'pace', advice),
-      el('small', '', 'Esta semana · ' + duration(g.week) + ' de ' + duration(planned) + ' previstas'),
-    );
-    controls.append(
-      button(g.records.has(today) ? 'Revisar hoy' : 'Registrar tiempo', 'secondary', () =>
-        actions.log(g, today),
-      ),
-      button('Completar meta', 'practiceLink', () => actions.transition(g)),
-    );
-  } else {
+    card.append(metrics);
+    if (g.reviews.length) {
+      const last = g.reviews.at(-1);
+      if (last.day < today && state === 'active')
+        card.append(
+          el(
+            'p',
+            'practicePlan',
+            duration(g.total - last.minutes) + ' desde tu revisión del ' + date(last.day),
+          ),
+        );
+      const history = el('details', 'reviewHistory');
+      history.open = due;
+      history.append(el('summary', '', 'Mis revisiones · ' + g.reviews.length));
+      for (const review of [...g.reviews].reverse()) {
+        history.append(
+          el('small', '', date(review.day) + ' · ' + duration(review.minutes) + ' acumulados'),
+          el('p', '', review.reflection),
+        );
+      }
+      card.append(history);
+    }
+  }
+  if (state === 'active') {
+    const schedules = data.activities.filter((a) => a.active && a.goal_id === g.id);
+    if (g.activity && g.practice_enabled !== false) schedules.unshift({ ...g, title: g.activity });
+    if (schedules.length) {
+      for (const a of schedules) {
+        const days = a.weekdays.map((i) => weekLabels[i - 1]).join(' ');
+        const hours = [a.start_time, a.end_time]
+          .filter(Boolean)
+          .map((t) => t.slice(0, 5))
+          .join(' – ');
+        card.append(
+          el(
+            'p',
+            'practicePlan',
+            [a.title, hours, a.minutes && duration(a.minutes), days].filter(Boolean).join(' · '),
+          ),
+        );
+      }
+      card.append(button('Ver rutina', 'practiceLink', actions.routine));
+    } else
+      card.append(
+        el(
+          'p',
+          'practicePlan',
+          'Vincula una actividad de Rutina o crea una aquí para empezar a sumar tiempo.',
+        ),
+      );
+    if (data.reviews) {
+      controls.append(
+        button(
+          g.reviews.some((r) => r.day === today) ? 'Editar revisión de hoy' : 'Revisar avance',
+          due ? 'primary' : 'secondary',
+          () => actions.review(g),
+        ),
+        button('Añadir actividad', 'secondary', () => actions.schedule(g)),
+      );
+    }
+    if (g.activity && g.practice_enabled !== false)
+      controls.append(button('Registrar práctica', 'practiceLink', () => actions.log(g, today)));
+    controls.append(button('Completar meta', 'practiceLink', () => actions.transition(g)));
+  } else
     controls.append(
       button(state === 'queued' ? 'Activar meta' : 'Reabrir meta', 'secondary', () => actions.transition(g)),
     );
-  }
   card.append(controls);
   return card;
 }
@@ -182,6 +225,14 @@ export function renderGoals(data, today, filter, actions) {
     );
     return;
   }
+  if (!data.reviews)
+    root.append(
+      el(
+        'p',
+        'panel',
+        'Falta aplicar el SQL 003 en Supabase para crear metas sin horario, vincular actividades y guardar revisiones.',
+      ),
+    );
   const layout = el('div', 'focusLayout');
   const main = el('div', 'goalStack');
   const side = el('div', 'goalStack');
@@ -202,12 +253,16 @@ export function renderGoals(data, today, filter, actions) {
     );
   main.append(tabs);
   const visible = filtered.filter((g) => stage(g) === filter.stage);
-  for (const goal of visible) main.append(goalCard(goal, today, actions));
+  for (const goal of visible) main.append(goalCard(goal, today, actions, data));
   if (!visible.length) {
     const empty = el('div', 'panel');
     empty.append(
       el('h3', '', goals.length ? 'Sin metas en esta sección' : 'Elige tu primera meta'),
-      el('p', 'caption', 'Define qué quieres lograr, cuánto tiempo estimas y cuándo vas a practicar.'),
+      el(
+        'p',
+        'caption',
+        'Elige tu área, describe qué quieres lograr y fija una fecha para revisar tu avance.',
+      ),
       button('Crear meta', 'practiceLink', () => actions.edit(null, filter.area)),
     );
     main.append(empty);
@@ -235,6 +290,7 @@ function yearCard(days, today, records, goal, title, color, actions) {
   card.style.setProperty('--accent', color);
   const heading = el('div', 'goalName');
   heading.append(el('h3', '', title));
+  if (!goal && result.minutes) heading.append(el('small', '', duration(result.minutes) + ' invertidos'));
   if (goal) heading.append(el('small', '', goal.title + ' · ' + duration(result.minutes)));
   card.append(row(heading, el('strong', 'areaPercent', result.percent == null ? '—' : result.percent + '%')));
   const grid = el('div', 'heatmap');
@@ -336,7 +392,13 @@ export function renderYear(data, today, year, logs, actions) {
   const days = calendarDates(String(year));
   const cards = [];
   for (const g of data.focus) {
-    if (!g.started_on || g.started_on > days.at(-1) || (g.finished_on && g.finished_on < days[0])) continue;
+    if (
+      !g.activity ||
+      !g.started_on ||
+      g.started_on > days.at(-1) ||
+      (g.finished_on && g.finished_on < days[0])
+    )
+      continue;
     cards.push(yearCard(days, today, g.records, g, g.activity, areas[g.area][2], actions));
   }
   const groups = new Map();
@@ -346,7 +408,8 @@ export function renderYear(data, today, year, logs, actions) {
   }
   for (const records of groups.values()) {
     const title = [...records.values()].at(-1).title_snapshot || 'Actividad';
-    const color = Object.values(areas)[cards.length % 9][2];
+    const goal = data.focus.find((g) => g.id === [...records.values()].at(-1).goal_id);
+    const color = goal ? areas[goal.area][2] : Object.values(areas)[cards.length % 9][2];
     cards.push(yearCard(days, today, records, null, title, color, actions));
   }
   root.append(...cards);

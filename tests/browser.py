@@ -100,7 +100,7 @@ class Backend:
             return reply(self.user)
 
         table = url.path.removeprefix("/rest/v1/")
-        if table in ('ascenso_goals', 'ascenso_entries') and not self.goals_enabled:
+        if table.startswith('ascenso_') and (not self.goals_enabled or table not in self.tables):
             return reply({"code": "PGRST205"}, 404)
         if table not in self.tables or method not in ("GET", "POST", "PATCH"):
             self.blocked.append((method, url.path))
@@ -118,6 +118,8 @@ class Backend:
                 op, val = condition.split(".", 1)
                 if op == "eq":
                     result = [row for row in result if str(row[key]) == val]
+                elif op == 'not' and val == 'is.null':
+                    result = [row for row in result if row.get(key) is not None]
                 elif op == "gte":
                     result = [row for row in result if row[key] >= val]
                 elif op == "lte":

@@ -4,6 +4,7 @@ const pageSize = 500;
 // Within one account each tuple is unique, including days with many activities.
 const orderBy = {
   ascenso_goals: ['id'],
+  ascenso_reviews: ['day', 'goal_id'],
   ascenso_entries: ['day', 'goal_id'],
   profiles: ['user_id'],
   schedule_templates: ['id'],
@@ -45,11 +46,12 @@ export function createStore(db, userId) {
   if (!userId) throw new Error('Inicia sesión para consultar tu agenda.');
   let extended = true;
 
-  async function read(table, columns = '*', from, to) {
+  async function read(table, columns = '*', from, to, linkedOnly = false) {
     const rows = [];
     let expected;
     while (true) {
       let query = db.from(table).select(columns, { count: 'exact' }).eq('user_id', userId);
+      if (linkedOnly) query = query.not('goal_id', 'is', null).eq('status', 'completed');
       if (from && to) query = query.gte('day', from).lte('day', to);
       for (const column of orderBy[table]) query = query.order(column);
       const { data, count } = await request(query.range(rows.length, rows.length + pageSize - 1));
@@ -70,24 +72,41 @@ export function createStore(db, userId) {
     return rows;
   }
 
-  async function readActivities() {
+  async function readActivities(linked) {
+    const columns = activityColumns + (linked ? ',goal_id' : '');
     if (extended) {
       try {
-        return await read('activities', [activityColumns, ...extensions].join(','));
+        return await read('activities', [columns, ...extensions].join(','));
       } catch (error) {
         // A deployment without the optional columns still supports the core.
         if (!['42703', 'PGRST204'].includes(error.code)) throw error;
         extended = false;
       }
     }
-    return read('activities', activityColumns);
+    return read('activities', columns);
   }
 
   async function readGoals() {
     try {
       const goals = await read('ascenso_goals');
       const entries = goals.length ? await read('ascenso_entries') : [];
-      return { goals, entries };
+      let reviews;
+      try {
+        reviews = await read('ascenso_reviews');
+      } catch (error) {
+        if (['PGRST205', '42P01'].includes(error.code)) return { goals, entries };
+        throw error;
+      }
+      const linkedLogs = goals.length
+        ? await read(
+            'activity_logs',
+            'user_id,day,activity_id,goal_id,status,actual_minutes',
+            null,
+            null,
+            true,
+          )
+        : [];
+      return { goals, entries, reviews, linkedLogs };
     } catch (error) {
       if (['PGRST205', '42P01'].includes(error.code)) return { goals: null, entries: [] };
       return { goals: null, entries: [], goalError: error.message };
@@ -95,14 +114,15 @@ export function createStore(db, userId) {
   }
 
   async function load(from, to, today) {
-    const [agenda, focus] = await Promise.all([loadAgenda(from, to, today), readGoals()]);
+    const focus = await readGoals();
+    const agenda = await loadAgenda(from, to, today, !!focus.reviews);
     return { ...agenda, ...focus };
   }
 
-  async function loadAgenda(from, to, today) {
+  async function loadAgenda(from, to, today, linked) {
     const readLogs = () => read('activity_logs', '*', from, to);
     const [activities, logs, journal] = await Promise.all([
-      readActivities(),
+      readActivities(linked),
       readLogs(),
       read('daily_logs', 'user_id,day,notes', from, to),
     ]);
@@ -130,12 +150,21 @@ export function createStore(db, userId) {
     return data;
   }
 
-  async function setStatus(activityId, day, status) {
+  async function setStatus(activityId, day, status, timing) {
     if (!['pending', 'completed', 'skipped'].includes(status)) throw new Error('Estado inválido.');
     const row = await confirm(
       db
         .from('activity_logs')
-        .update({ status })
+        .update(
+          timing
+            ? {
+                status,
+                goal_id: timing.goal_id,
+                actual_minutes: timing.actual_minutes,
+                missed: timing.missed,
+              }
+            : { status },
+        )
         .eq('user_id', userId)
         .eq('activity_id', activityId)
         .eq('day', day),
@@ -161,6 +190,7 @@ export function createStore(db, userId) {
   async function saveActivity(id, fields) {
     const { title, start_time, end_time, weekdays } = fields;
     const values = { title, start_time, end_time: end_time || null, weekdays };
+    if (fields.goal_id !== undefined) values.goal_id = fields.goal_id;
     for (const column of extensions) {
       if (fields[column] === undefined) continue;
       if (!extended) throw failure(400, '42703');
@@ -202,10 +232,17 @@ export function createStore(db, userId) {
     );
   }
 
-  function yearLogs(year) {
+  function saveReview(goal_id, day, reflection) {
+    return confirm(
+      db
+        .from('ascenso_reviews')
+        .upsert({ user_id: userId, goal_id, day, reflection }, { onConflict: 'user_id,goal_id,day' }),
+    );
+  }
+  function yearLogs(year, linked) {
     return read(
       'activity_logs',
-      'user_id,day,activity_id,title_snapshot,status',
+      'user_id,day,activity_id,title_snapshot,status' + (linked ? ',missed,actual_minutes,goal_id' : ''),
       year + '-01-01',
       year + '-12-31',
     );
@@ -226,6 +263,7 @@ export function createStore(db, userId) {
   return {
     load,
     saveGoal,
+    saveReview,
     recordPractice,
     yearLogs,
     setStatus,

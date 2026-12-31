@@ -16,27 +16,32 @@ export function stage(goal) {
   return goal.finished_on ? 'done' : goal.started_on ? 'active' : 'queued';
 }
 
-export function indexGoals(goals, entries, today) {
-  const index = new Map((goals || []).map((g) => [g.id, { ...g, records: new Map(), total: 0, week: 0 }]));
+export function indexGoals(goals, entries, today, linkedLogs = [], reviews = []) {
+  const index = new Map(
+    (goals || []).map((g) => [
+      g.id,
+      { ...g, records: new Map(), daily: new Map(), total: 0, week: 0, reviews: [] },
+    ]),
+  );
   const monday = weekStart(today);
-  for (const record of entries) {
+  for (const record of [...entries, ...linkedLogs]) {
     const g = index.get(record.goal_id);
     if (!g || record.day > today || record.status === 'pending') continue;
-    g.records.set(record.day, record);
-    if (record.status === 'completed') {
+    if (record.activity_id == null) g.records.set(record.day, record);
+    if (record.status === 'completed' && record.actual_minutes > 0) {
       g.total += record.actual_minutes;
       if (record.day >= monday) g.week += record.actual_minutes;
+      g.daily.set(record.day, (g.daily.get(record.day) || 0) + record.actual_minutes);
     }
   }
+  for (const review of reviews) {
+    const g = index.get(review.goal_id);
+    if (!g) continue;
+    let minutes = 0;
+    for (const [day, value] of g.daily) if (day <= review.day) minutes += value;
+    g.reviews.push({ ...review, minutes });
+  }
   return [...index.values()];
-}
-
-export function pace(g, today) {
-  const remaining = Math.max(0, g.target_minutes - g.total);
-  const days = 1 + (Date.parse(g.due_date) - Date.parse(today)) / 86400000;
-  const required = days > 0 ? Math.ceil((remaining * 7) / days) : null;
-  const planned = g.minutes * g.weekdays.length;
-  return { remaining, required, planned };
 }
 
 function covers(g, day) {
@@ -47,10 +52,15 @@ function covers(g, day) {
 export function practicesFor(goals, day, today) {
   const items = [];
   for (const goal of goals) {
+    if (!goal.weekdays) continue;
     const record = goal.records.get(day);
     if (
       !record &&
-      (day < today || stage(goal) !== 'active' || !covers(goal, day) || !goal.weekdays.includes(weekday(day)))
+      (goal.practice_enabled === false ||
+        day < today ||
+        stage(goal) !== 'active' ||
+        !covers(goal, day) ||
+        !goal.weekdays.includes(weekday(day)))
     )
       continue;
     items.push({
@@ -77,10 +87,11 @@ export function calendarDates(year) {
 export function calendarState(day, today, records, goal) {
   if (day > today) return 'future';
   const record = records.get(day);
+  if (record?.missed) return 'missed';
   if (record?.status === 'pending') return day < today ? 'missed' : 'pending';
   if (record) return record.status;
   if (!goal) return 'unknown';
-  if (!covers(goal, day)) return 'outside';
+  if (!goal.weekdays || goal.practice_enabled === false || !covers(goal, day)) return 'outside';
   if (!goal.weekdays.includes(weekday(day))) return 'rest';
   return day === today && !goal.finished_on ? 'pending' : 'missing';
 }

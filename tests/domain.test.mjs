@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mexicoNow, shift, weekday, weekStart, snapshotRows, buildDay, summarize } from '../domain.js';
+import {
+  dayClock,
+  plannedMinutes,
+  mexicoNow,
+  shift,
+  weekday,
+  weekStart,
+  snapshotRows,
+  buildDay,
+  summarize,
+} from '../domain.js';
 
 const today = '2026-03-02'; // Monday
 const now = { day: today, time: '10:00' };
@@ -187,4 +197,30 @@ test('el resumen pondera por actividades y excluye omisiones, fechas repetidas y
     minutes: 120,
     recorded: 2,
   });
+});
+
+test('reloj de 24 horas muestra la ventana vigente y respeta el fin y las correcciones', () => {
+  const morning = { start_time: '07:00', end_time: '08:00', status: 'completed' };
+  const reminder = { start_time: '16:00', status: 'pending' };
+  const exercise = { start_time: '19:00', end_time: '19:45', status: 'pending' };
+  const items = [morning, reminder, exercise];
+  assert.equal(dayClock(items, '06:00').next.item, reminder);
+  assert.equal(dayClock(items, '18:59').current.item, reminder);
+  assert.equal(plannedMinutes(reminder), 0);
+  assert.equal(dayClock(items, '19:00').current.item, exercise);
+  assert.equal(plannedMinutes(exercise), 45);
+  assert.equal(dayClock(items, '19:45').current, undefined);
+  assert.equal(dayClock(items, '19:45').past.length, 2);
+  exercise.status = 'missed';
+  assert.equal(dayClock(items, '19:05').current, undefined);
+});
+
+test('separar una falta de un descanso y conservar el enlace de la captura', () => {
+  const [row] = snapshotRows(today, [{ ...routine, goal_id: 'g' }], [], 'u');
+  assert.equal(row.goal_id, 'g');
+  const view = buildDay(today, [], [{ ...row, missed: true }], now);
+  assert.equal(view.pending, 0);
+  assert.equal(view.skipped, 0);
+  assert.equal(view.percent, 0);
+  assert.equal(view.items[0].goal_id, 'g');
 });

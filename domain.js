@@ -91,6 +91,7 @@ export function snapshotRows(day, activities, logs, userId) {
       user_id: userId,
       day,
       activity_id: activity.id,
+      ...(activity.goal_id !== undefined ? { goal_id: activity.goal_id } : {}),
       status: 'pending',
       title_snapshot: activity.title,
       notes: JSON.stringify({ josue_snapshot: 1, ...details(activity) }),
@@ -99,7 +100,7 @@ export function snapshotRows(day, activities, logs, userId) {
   return rows;
 }
 
-function minuteOfDay(value) {
+export function minuteOfDay(value) {
   const [hours, minutes] = value.split(':').map(Number);
   return hours * 60 + minutes;
 }
@@ -118,7 +119,8 @@ export function buildDay(day, activities, logs, now = mexicoNow(), practices = [
       byId.set(log.activity_id, {
         day,
         activity_id: log.activity_id,
-        status: log.status,
+        status: log.missed || (day < now.day && log.status === 'pending') ? 'missed' : log.status,
+        ...(log.goal_id ? { goal_id: log.goal_id, actual_minutes: log.actual_minutes } : {}),
         title: log.title_snapshot || 'Actividad sin título',
         ...readSnapshot(log.notes),
       });
@@ -153,15 +155,12 @@ export function buildDay(day, activities, logs, now = mexicoNow(), practices = [
       skipped++;
       continue;
     }
-    if (item.goal) minutes += item.goal.minutes;
-    else if (item.start_time && item.end_time) {
-      minutes += Math.max(0, minuteOfDay(item.end_time) - minuteOfDay(item.start_time));
-    }
+    minutes += plannedMinutes(item);
     if (item.status === 'completed') {
       done++;
       total++;
     } else {
-      pending++;
+      if (item.status !== 'missed') pending++;
       if (
         item.status === 'missed' ||
         day < now.day ||
@@ -198,4 +197,31 @@ export function summarize(days) {
     if (day.total) recorded++;
   }
   return { done, total, percent: percentage(done, total), pending, skipped, minutes, recorded };
+}
+
+export function plannedMinutes(item) {
+  if (item.goal) return item.goal.minutes;
+  if (!item.start_time || !item.end_time) return 0;
+  return Math.max(0, minuteOfDay(item.end_time) - minuteOfDay(item.start_time));
+}
+
+// A reminder without an end time stays current until the next scheduled start.
+// This window is for display only and never adds time to a goal.
+export function dayClock(items, time) {
+  const minute = minuteOfDay(time);
+  const timed = items.filter((i) => i.start_time);
+  const slots = timed.map((item) => {
+    const start = minuteOfDay(item.start_time);
+    const next = timed.find((i) => i.start_time > item.start_time);
+    const end = Math.min(
+      1440,
+      plannedMinutes(item) ? start + plannedMinutes(item) : next ? minuteOfDay(next.start_time) : 1440,
+    );
+    return { item, start, end };
+  });
+  const pending = slots.filter((s) => s.item.status === 'pending');
+  const current = pending.filter((s) => s.start <= minute && minute < s.end).at(-1);
+  const next = pending.find((s) => s.start > minute);
+  const past = pending.filter((s) => s.end <= minute);
+  return { minute, slots, current, next, past };
 }

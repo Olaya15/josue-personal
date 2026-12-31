@@ -33,6 +33,9 @@ function client(respond) {
         call.columns = columns;
         return this;
       },
+      not() {
+        return this;
+      },
       order(column) {
         call.order.push(column);
         return this;

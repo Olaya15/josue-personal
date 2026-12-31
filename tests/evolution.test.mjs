@@ -29,3 +29,18 @@ test('Evolución separa tiempo, cumplimiento, descansos y sesiones futuras', () 
   assert.equal(result.distribution[0].plan, 120);
   assert.equal(result.habits[0].dates.size, 1);
 });
+
+test('la puntualidad solo compara inicios reales con horarios conocidos', () => {
+  const now = { day: '2027-01-04', time: '22:00' };
+  const session = { status: 'completed', title: 'Leer', start_time: '09:00', actual_minutes: 35 };
+  const day = buildDay(now.day, [], [], now, [
+    session,
+    { ...session, real_start: '09:00' },
+    { ...session, real_start: '11:00' },
+  ]);
+  const stats = analyze([day], now, []);
+  assert.equal(stats.dedicated, 70);
+  assert.equal(stats.measured, 2);
+  assert.equal(stats.punctual, 1);
+  assert.equal(stats.percent, 100);
+});

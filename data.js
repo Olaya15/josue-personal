@@ -3,6 +3,7 @@ import { snapshotRows } from './domain.js';
 const pageSize = 500;
 // Within one account each tuple is unique, including days with many activities.
 const orderBy = {
+  ascenso_hours: ['id'],
   ascenso_plans: ['day', 'kind', 'ref'],
   ascenso_goals: ['id'],
   ascenso_reviews: ['day', 'goal_id'],
@@ -113,7 +114,14 @@ export function createStore(db, userId) {
       } catch (e) {
         if (!['PGRST205', '42P01'].includes(e.code)) throw e;
       }
-      return { goals, entries, reviews, linkedLogs, plans };
+      let hours;
+      if (plans)
+        try {
+          hours = await read('ascenso_hours');
+        } catch (e) {
+          if (!['PGRST205', '42P01'].includes(e.code)) throw e;
+        }
+      return { goals, entries, reviews, linkedLogs, plans, hours };
     } catch (error) {
       if (['PGRST205', '42P01'].includes(error.code)) return { goals: null, entries: [] };
       return { goals: null, entries: [], goalError: error.message };
@@ -182,6 +190,7 @@ export function createStore(db, userId) {
                 actual_minutes: timing.actual_minutes,
                 missed: timing.missed,
                 reason: timing.reason,
+                ...timing.session,
               }
             : { status },
         )
@@ -237,7 +246,7 @@ export function createStore(db, userId) {
     );
   }
 
-  async function recordPractice(goalId, day, status, minutes, reason) {
+  async function recordPractice(goalId, day, status, minutes, reason, session) {
     if (!['pending', 'completed', 'missed'].includes(status)) throw new Error('Estado inválido.');
     return confirm(
       db.from('ascenso_entries').upsert(
@@ -247,6 +256,7 @@ export function createStore(db, userId) {
           day,
           status,
           actual_minutes: minutes,
+          ...session,
           reason,
         },
         { onConflict: 'user_id,goal_id,day' },
@@ -292,6 +302,7 @@ export function createStore(db, userId) {
 
   return {
     load,
+    reschedule: (fields) => confirm(db.from('ascenso_hours').insert({ ...fields, user_id: userId })),
     saveGoal,
     saveReview,
     recordPractice,

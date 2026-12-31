@@ -99,7 +99,7 @@ const emptyText = {
   rest: 'Día libre. Descansar también cuenta.',
 };
 
-function task(item, future, change) {
+function task(item, future, change, today) {
   const { title, start_time, end_time, status, pillars } = item;
   const goal = item.goal || item.linked;
   const row = el('article', 'task ' + status);
@@ -111,7 +111,10 @@ function task(item, future, change) {
     el(
       'small',
       '',
-      [future ? 'Programada' : statuses[status], ...(goal ? [goal.title] : pillars)].join(' · '),
+      [
+        item.timer_started ? 'En curso' : future ? 'Programada' : statuses[status],
+        ...(goal ? [goal.title] : pillars),
+      ].join(' · '),
     ),
   );
   if ((goal || item.canMarkMissed) && !future) {
@@ -124,11 +127,33 @@ function task(item, future, change) {
           : goal
             ? 'Registrar práctica'
             : 'Cambiar resultado';
-    info.append(button(label, 'practiceLink', () => change(item, 'record')));
+    info.append(
+      button(item.flexible && status === 'pending' ? 'Horario real' : label, 'practiceLink', () =>
+        change(item, 'record'),
+      ),
+    );
+  }
+  if (item.flexible) {
+    if (item.real_start)
+      info.append(
+        el('small', '', 'Real · ' + item.real_start.slice(0, 5) + ' – ' + item.real_end.slice(0, 5)),
+      );
+    const tools = el('div', 'taskTools');
+    if (item.timer_started) {
+      const elapsed = Math.max(0, Math.floor((Date.now() - Date.parse(item.timer_started)) / 60000));
+      tools.append(
+        button('■ Finalizar · ' + elapsed + ' min', 'practiceLink', () => change(item, 'finish')),
+        button('Cancelar reloj', 'practiceLink', () => change(item, 'pending')),
+      );
+    } else if (status === 'pending') {
+      if (today) tools.append(button('▶ Iniciar', 'practiceLink', () => change(item, 'start')));
+      if (today || future) tools.append(button('Reprogramar', 'practiceLink', () => change(item, 'hours')));
+    }
+    if (tools.childElementCount) info.append(tools);
   }
   if (item.reason) info.append(el('small', '', item.reason));
   row.append(time, info);
-  if (!future) {
+  if (!future && !item.timer_started) {
     const controls = el('div', 'results');
     function choice(value, label, cls) {
       const selected = status === value;
@@ -184,12 +209,15 @@ function dial({ slots, minute, current }, time) {
 
 function renderClock(items, now, change) {
   const clock = dayClock(items, now.time);
-  const { current, next, past, minute } = clock;
+  const { current, next, minute } = clock;
+  const past = clock.past.filter((s) => !s.item.timer_started);
   const slot = current || next || past.at(-1);
   const panel = $('dayClock');
   const info = el('div', 'clockInfo');
   panel.replaceChildren(dial(clock, now.time), info);
   const actions = el('div', 'clockActions');
+  for (const running of items.filter((i) => i.timer_started))
+    info.append(el('small', 'clockBacklog', 'En curso · ' + running.title));
   const label = current
     ? 'Ahora'
     : next
@@ -198,6 +226,8 @@ function renderClock(items, now, change) {
         ? 'Por registrar'
         : 'Reloj del día';
   info.append(el('div', 'eyebrow', label));
+  if (current && next)
+    info.append(el('small', '', 'Después · ' + next.item.start_time + ' · ' + next.item.title));
   if (!slot) {
     const pending = items.some((i) => i.status === 'pending');
     info.append(
@@ -225,7 +255,8 @@ function renderClock(items, now, change) {
       bar.append(fill);
       info.append(bar, el('small', '', 'Quedan ' + duration(end - minute)));
     }
-    if (current || !next) {
+    if (item.timer_started) actions.append(button('Finalizar', 'primary', () => change(item, 'finish')));
+    else if (current || !next) {
       const minutes = goal && plannedMinutes(item);
       actions.append(
         button(minutes ? 'La hice · ' + duration(minutes) : 'La hice', 'primary', () =>
@@ -237,8 +268,8 @@ function renderClock(items, now, change) {
 
       if (goal) actions.append(button('Ajustar tiempo', 'practiceLink', () => change(item, 'record')));
     }
-    if (past.length && (current || next))
-      info.append(el('small', 'clockBacklog', past.length + ' por registrar en la agenda'));
+    if (past.length)
+      info.append(el('small', 'clockBacklog', 'Atrasadas · ' + past.map((s) => s.item.title).join(' · ')));
   }
   if (actions.childElementCount) panel.append(actions);
 }
@@ -269,7 +300,7 @@ export function renderToday(data, now, name, change, openRoutine, note) {
   $('arc').style.strokeDasharray = (percent || 0) + ' 100';
   $('planned').replaceChildren();
   if (minutes) $('planned').append(icon('clock'), duration(minutes) + ' en agenda');
-  $('tasks').replaceChildren(...items.map((item) => task(item, future, change)));
+  $('tasks').replaceChildren(...items.map((item) => task(item, future, change, today)));
   if (!items.length) {
     const empty = el('div', 'empty');
     empty.append(icon('calendar'), el('p', '', emptyText[kind]));

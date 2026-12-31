@@ -101,4 +101,21 @@ test('metas y minutos aislados por cuenta, incluso al enlazar registros', async 
       db.query('update ' + table + " set status='skipped' where actual_minutes is null or actual_minutes=0"),
       /check constraint/,
     );
+  await db.exec(await readFile(new URL('../supabase/migrations/008_hours.sql', import.meta.url), 'utf8'));
+  await db.exec(`alter table activities add column start_time time,add column end_time time;
+    insert into activities(user_id,id) values ('${first.id}','${first.id}');
+    grant select,update on activities to authenticated;
+    create policy access on activities for all using (user_id=auth.uid());
+    set role authenticated;set test.uid='${first.id}'`);
+  const hours =
+    "insert into ascenso_hours(user_id,ref,day,starts,ends) values ($1,$2,(now() at time zone 'America/Mexico_City')::date,'09:00','10:00')";
+  await db.query(hours, [first.id, first.id]);
+  assert.equal(
+    (await db.query('select start_time from activities where id=user_id')).rows[0].start_time,
+    '09:00:00',
+  );
+  await db.exec(`set test.uid='${second.id}'`);
+  assert.equal((await db.query('select * from ascenso_hours')).rows.length, 0);
+  await assert.rejects(db.query(hours, [first.id, first.id]), /row-level security/);
+  await assert.rejects(db.query(hours, [second.id, first.id]), /Actividad no disponible/);
 });

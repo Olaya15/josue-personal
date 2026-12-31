@@ -163,6 +163,9 @@ export function analyze(days, now, goals) {
     byTime = slots.map(bucket),
     byArea = new Map(),
     habits = new Map();
+  let measured = 0,
+    punctual = 0,
+    dedicated = 0;
   let minutes = 0,
     active = 0;
   const elapsed = days.filter((d) => d.day <= now.day);
@@ -172,6 +175,13 @@ export function analyze(days, now, goals) {
     for (const i of d.items) {
       if (i.status === 'pending' && d.day === now.day && i.start_time > now.time) continue;
       const done = i.status === 'completed';
+      if (done && i.real_start) {
+        dedicated += i.actual_minutes || 0;
+        if (i.start_time) {
+          measured++;
+          if (i.real_start.slice(0, 5) <= i.start_time) punctual++;
+        }
+      }
       const key = i.activity_id;
       if (!habits.has(key)) habits.set(key, bucket(i.title));
       const groups = [byDay[weekday(d.day) - 1], habits.get(key)];
@@ -199,6 +209,9 @@ export function analyze(days, now, goals) {
   }
   return {
     ...totals,
+    measured,
+    punctual,
+    dedicated,
     minutes,
     active,
     within,
@@ -487,7 +500,27 @@ export function renderStats(day, range, at, onDay, now, goals, notes) {
       'Solo se incluyen actividades vinculadas con registro. El plan suma duraciones disponibles. Al marcar una actividad se usa la duración prevista salvo que la corrijas.',
     ),
   );
-  $('evolution').replaceChildren(ser, work, results(goals, current));
+  const timing = block('Horario real', 'Puntualidad y dedicación');
+  timing.append(
+    el(
+      'h3',
+      '',
+      current.measured
+        ? Math.round((100 * current.punctual) / current.measured) +
+            '% a tiempo · ' +
+            current.punctual +
+            ' de ' +
+            current.measured
+        : 'Sin inicios para comparar',
+    ),
+    el('p', '', duration(current.dedicated) + ' con horario real'),
+    el(
+      'small',
+      '',
+      'Cuenta como puntual empezar antes o a la hora prevista. Solo se incluyen sesiones con horario real. La puntualidad no cambia tu cumplimiento.',
+    ),
+  );
+  $('evolution').replaceChildren(timing, ser, work, results(goals, current));
   $('chart').replaceChildren(bars(days, onDay));
   $('details').replaceChildren(el('small', '', 'Selecciona una barra para consultar el día.'));
   renderPillars(days);

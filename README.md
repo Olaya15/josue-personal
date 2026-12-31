@@ -92,3 +92,13 @@ Ejecuta [006_schedule_history.sql](supabase/migrations/006_schedule_history.sql)
 **No la hice** suma una falta. Solo los días sin seleccionar en la rutina vigente son descansos. Para añadir un motivo usa **Editar resultado o motivo**. Aparece en el Diario de la fecha correspondiente, separado de tu nota. Al completar o quitar el resultado se elimina el motivo. Prueba de integración local con `python3 tests/schedule_browser.py`.
 
 Ejecuta [007_scheduled_rest.sql](supabase/migrations/007_scheduled_rest.sql) una vez después de 006. Convierte los descansos manuales anteriores de todas las cuentas en faltas y bloquea nuevos descansos manuales. Conserva las filas y sus notas. Las rachas y los porcentajes pueden cambiar.
+
+## Horarios y temporizador
+
+Ejecuta [008_hours.sql](supabase/migrations/008_hours.sql) una vez después de 007 y actualiza la página. Hasta entonces la agenda conserva los controles anteriores. Las nuevas columnas usan las políticas existentes y la tabla de horarios tiene aislamiento por cuenta.
+
+- Desde **Hoy**, **Reprogramar** cambia el orden por hora para un día o un intervalo inclusivo. Se respetan los días de descanso. Si se superponen ajustes gana el último aplicable. El cambio permanente desde hoy actualiza la rutina y reemplaza las excepciones futuras. El horario previsto comienza y termina el mismo día.
+- **Iniciar** guarda la marca de tiempo en Supabase. Espera la confirmación antes de cerrar. **Finalizar** usa el reloj del dispositivo, redondea al minuto más cercano y guarda al menos un minuto. Requiere conexión para ambas acciones. Si pasan más de 24 horas, corrige manualmente. Se guarda una sesión por actividad y fecha de inicio.
+- En **Horario real**, un fin anterior al inicio significa que terminó al día siguiente. Editar reemplaza los minutos que se suman a la meta. **La hice** usa la duración prevista para la meta sin inventar una hora real.
+- **Evolución** compara inicios reales con los programados en horario de Ciudad de México. Iniciar antes o a tiempo cuenta como puntual. La dedicación con horario real excluye estimaciones. La puntualidad no reduce el cumplimiento.
+- Prueba móvil local con Supabase simulado mediante `python3 tests/hours_browser.py`.

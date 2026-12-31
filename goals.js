@@ -26,7 +26,7 @@ export function indexGoals(goals, entries, today, linkedLogs = [], reviews = [])
   const monday = weekStart(today);
   for (const record of [...entries, ...linkedLogs]) {
     const g = index.get(record.goal_id);
-    if (!g || record.day > today || record.status === 'pending') continue;
+    if (!g || record.day > today || (record.status === 'pending' && !record.timer_started)) continue;
     if (record.activity_id == null)
       g.records.set(record.day, record.status === 'skipped' ? { ...record, status: 'missed' } : record);
     if (record.status === 'completed' && record.actual_minutes > 0) {
@@ -74,6 +74,9 @@ export function practicesFor(goals, day, today, history) {
       activity_id: 'goal/' + goal.id,
       title: schedule.activity,
       reason: record?.reason,
+      timer_started: record?.timer_started,
+      real_start: record?.real_start,
+      real_end: record?.real_end,
       status: record?.status || 'pending',
       actual_minutes: record?.actual_minutes || 0,
       start_time: schedule.start_time.slice(0, 5),

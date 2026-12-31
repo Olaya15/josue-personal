@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./style.css?v=61">
   <link rel="stylesheet" href="./stats.css">
-  <link rel="stylesheet" href="./goals.css?v=61">
+  <link rel="stylesheet" href="./goals.css?v=80">
 </head>
 <body>
   <section id="login">
@@ -250,6 +250,20 @@
       <button class="primary">Guardar revisión</button>
     </form>
   </dialog>
+  <dialog id="hoursEditor" aria-labelledby="hoursTitle">
+    <form id="hoursForm">
+      <div class="panelHead"><h2 id="hoursTitle">Reprogramar</h2>
+      <button type="button" class="icon" aria-label="Cerrar" data-icon="x"></button></div>
+      <p id="hoursName"></p>
+      <label>Aplicar a<select id="scope"><option value="day">Solo este día</option><option value="range">Periodo de fechas</option><option value="base">Permanentemente desde hoy</option></select></label>
+      <div id="dates" hidden><label>Desde<input type="date" id="fromDay"></label><label>Hasta<input type="date" id="untilDay"></label></div>
+      <label>Inicio<input type="time" required id="newStart"></label>
+      <label>Fin<input type="time" required id="newEnd"></label>
+      <p class="caption">Solo cambia la hora de los días de práctica. El cambio permanente reemplaza los ajustes futuros.</p>
+      <div role="alert" id="hoursError"></div>
+      <button class="primary">Guardar horario</button>
+    </form>
+  </dialog>
   <dialog id="practiceEditor" aria-labelledby="practiceHeading">
     <form id="practiceForm">
       <div class="panelHead">
@@ -261,6 +275,10 @@
         <option value="completed">La hice</option><option value="missed">No la hice</option>
         <option value="pending">Quitar registro</option>
       </select></label>
+      <div id="sessionFields">
+        <label>Inicio real<input type="time" id="realStart"></label>
+        <label>Fin real<input type="time" id="realEnd"></label>
+      </div>
       <label id="actualLabel">Minutos dedicados a esta actividad<input id="actualMinutes" type="number" required min="1" max="1440"></label>
       <label id="reasonLabel" hidden>Motivo para el Diario (opcional)<textarea maxlength="500" id="reason" rows="2"></textarea></label>
       <p class="caption" id="practiceHint"></p>

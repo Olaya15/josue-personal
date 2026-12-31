@@ -151,6 +151,7 @@ class Backend:
                     old.update(row)
                     result.append(old)
                 else:
+                    if table == "ascenso_hours": row.setdefault("id",len(rows)+1)
                     if table == "ascenso_goals":
                         row.setdefault("id", str(uuid4()))
                     if table == "activities":

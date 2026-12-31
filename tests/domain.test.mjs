@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  realMinutes,
+  applyHours,
   dayClock,
   plannedMinutes,
   mexicoNow,
@@ -256,4 +258,19 @@ test('el horario vigente distingue días libres de días programados sin abrir l
     'missed',
   );
   assert.equal(projections('2027-01-05').length, 0);
+});
+
+test('la excepción respeta fechas, prioridad y retorno a la rutina', () => {
+  const base = { activity_id: 'a', start_time: '09:00', end_time: '10:00' };
+  const range = { ref: 'a', day: '2027-01-04', until_day: '2027-01-09', starts: '11:00', ends: '11:40' };
+  const hours = [range, { ...range, day: '2027-01-05', until_day: '2027-01-05', starts: '10:00' }];
+  function start(day) {
+    const item = { ...base, day: '2027-01-0' + day };
+    applyHours(item, hours);
+    return item.start_time;
+  }
+  assert.deepEqual([3, 4, 5, 6].map(start), ['09:00', '11:00', '10:00', '11:00']);
+  hours.push({ ...range, day: '2027-01-07', until_day: null, starts: '09:00' });
+  assert.equal(start(8), '09:00');
+  assert.equal(realMinutes('23:40', '00:25'), 45);
 });

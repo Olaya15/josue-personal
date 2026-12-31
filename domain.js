@@ -109,7 +109,7 @@ function percentage(done, total) {
   return total ? Math.round((done * 100) / total) : null;
 }
 
-export function buildDay(day, activities, logs, now = mexicoNow(), practices = []) {
+export function buildDay(day, activities, logs, now = mexicoNow(), practices = [], hours) {
   civilDate(day);
   const future = day > now.day;
   const byId = new Map();
@@ -128,6 +128,9 @@ export function buildDay(day, activities, logs, now = mexicoNow(), practices = [
         ...(log.virtual ? { virtual: log.virtual } : {}),
         title: log.title_snapshot || 'Actividad sin título',
         ...readSnapshot(log.notes),
+        ...(log.timer_started ? { timer_started: log.timer_started } : {}),
+        ...(log.real_start ? { real_start: log.real_start, real_end: log.real_end } : {}),
+        ...(log.actual_minutes ? { actual_minutes: log.actual_minutes } : {}),
       });
     }
   }
@@ -145,7 +148,9 @@ export function buildDay(day, activities, logs, now = mexicoNow(), practices = [
       });
     }
   }
-  const items = [...byId.values(), ...practices].sort(
+  const items = [...byId.values(), ...practices];
+  for (const item of items) applyHours(item, hours);
+  items.sort(
     (a, b) =>
       (a.start_time ?? '99').localeCompare(b.start_time ?? '99') || a.title.localeCompare(b.title, 'es'),
   );
@@ -289,4 +294,27 @@ export function historyFor(plans = [], day) {
       practices.set(a.id, a);
   }
   return { routines, practices };
+}
+
+// La última excepción aplicable gana. Un cambio permanente actualiza la rutina
+// base, pero también debe reemplazar la captura ya creada el día del cambio.
+export function applyHours(item, hours) {
+  if (!hours) return;
+  item.flexible = true;
+  for (let n = hours.length - 1; n >= 0; n--) {
+    const h = hours[n];
+    if (h.ref !== String(item.activity_id) || item.day < h.day || (h.until_day && item.day > h.until_day))
+      continue;
+    if (!h.until_day && item.day > h.day) return;
+    item.start_time = h.starts.slice(0, 5);
+    item.end_time = h.ends.slice(0, 5);
+    if (item.goal)
+      item.goal = { ...item.goal, minutes: minuteOfDay(item.end_time) - minuteOfDay(item.start_time) };
+    return;
+  }
+}
+
+export function realMinutes(start, end) {
+  const delta = minuteOfDay(end) - minuteOfDay(start);
+  return delta < 0 ? delta + 1440 : delta;
 }

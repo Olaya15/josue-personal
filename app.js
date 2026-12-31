@@ -2,6 +2,7 @@ import { db } from './client.js';
 import { setupRecovery } from './recovery.js';
 import { createStore } from './data.js';
 import {
+  realMinutes,
   historyFor,
   snapshotRows,
   dailyPurpose,
@@ -116,7 +117,7 @@ function render() {
   const visibleLog = (r) => {
     const id = r.day === now.day ? activities.get(r.activity_id)?.goal_id : r.goal_id;
     const end = goalsById.get(id)?.finished_on;
-    return !end || r.day < end || r.status !== 'pending' || r.missed;
+    return r.timer_started || !end || r.day < end || r.status !== 'pending' || r.missed;
   };
   const logs = data.logs.filter(visibleLog);
   const at = (d) => {
@@ -133,6 +134,7 @@ function render() {
       [...logs, ...missing],
       now,
       practicesFor(data.focus, d, now.day, history?.practices),
+      data.hours,
     );
     for (const item of view.items) {
       if (item.goal) continue;
@@ -149,6 +151,13 @@ function render() {
     case 'today': {
       const view = at(day);
       renderToday(view, now, userName(), changeStatus, () => navigate('routine'), note);
+      if (day === now.day)
+        for (const r of [...data.logs, ...data.entries]) {
+          if (r.timer_started && r.day < day)
+            $('dayClock').append(
+              button('Temporizador activo · ' + r.day, 'practiceLink', () => openDay(r.day)),
+            );
+        }
       const purpose = dailyPurpose(now.day, data.focus);
       $('dailyPurpose').hidden = day !== now.day;
       $('dailyMessage').textContent = purpose.message;
@@ -351,14 +360,15 @@ async function write(key, operation, { rollback, alert, reload } = {}) {
   }
 }
 
-async function saveResult(owner, item, status, minutes, reason = item.reason) {
+async function saveResult(owner, item, status, minutes, reason = item.reason, session) {
+  if (data.hours) session = { real_start: null, real_end: null, timer_started: null, ...session };
   if (!data.plans) reason = undefined;
   else if (status !== 'missed') reason = null;
   const goal = item.goal || item.linked;
   // Update the local view only from the row returned by Supabase. A check
   // needs one write even when the goal already spans several years.
   if (item.goal) {
-    const saved = await owner.recordPractice(goal.id, item.day, status, minutes, reason);
+    const saved = await owner.recordPractice(goal.id, item.day, status, minutes, reason, session);
     if (owner !== store) return;
     data.entries = data.entries.filter((r) => r.day !== item.day || r.goal_id !== goal.id);
     data.entries.push(saved);
@@ -366,13 +376,14 @@ async function saveResult(owner, item, status, minutes, reason = item.reason) {
     const timing = {
       goal_id: goal?.id || null,
       actual_minutes: minutes,
+      ...session,
       missed: status === 'missed',
       reason,
     };
     const value = status === 'missed' ? 'pending' : status;
     const saved = item.virtual
       ? await owner.saveMissing(item.virtual, { ...timing, status: value })
-      : await owner.setStatus(item.activity_id, item.day, value, timing);
+      : await owner.setStatus(item.activity_id, item.day, value, { ...timing, session });
     if (owner !== store) return;
     const matches = (r) => r.day === item.day && r.activity_id === item.activity_id;
     data.logs = [...data.logs.filter((r) => !matches(r)), saved];
@@ -380,10 +391,72 @@ async function saveResult(owner, item, status, minutes, reason = item.reason) {
     if (saved.goal_id && saved.status === 'completed') data.linkedLogs.push(saved);
   }
   data.focus = indexGoals(data.goals, data.entries, now.day, data.linkedLogs, data.reviews);
-  return goal && minutes ? duration(minutes) + ' en esta actividad' : 'Registro guardado';
+  return session?.timer_started
+    ? 'Temporizador iniciado'
+    : minutes
+      ? duration(minutes) + ' en esta actividad'
+      : 'Registro guardado';
 }
 
+let scheduling;
+$('scope').onchange = () => {
+  $('dates').hidden = $('scope').value !== 'range';
+};
+function reschedule(item) {
+  scheduling = item;
+  $('hoursName').textContent = item.title + ' · ' + format(item.day);
+  $('hoursError').textContent = '';
+  $('scope').value = 'day';
+  $('scope').querySelector('[value=base]').disabled = item.day !== now.day;
+  $('scope').onchange();
+  $('fromDay').min = $('untilDay').min = now.day;
+  $('fromDay').value = $('untilDay').value = item.day;
+  $('newStart').value = item.start_time || '';
+  $('newEnd').value = item.end_time || '';
+  $('hoursEditor').showModal();
+}
+$('hoursForm').onsubmit = (e) => {
+  e.preventDefault();
+  const mode = $('scope').value;
+  const start = mode === 'range' ? $('fromDay').value : scheduling.day;
+  const end = mode === 'range' ? $('untilDay').value : start;
+  const starts = $('newStart').value,
+    ends = $('newEnd').value;
+  if (start < mexicoNow().day || !end || end < start || ends <= starts)
+    return ($('hoursError').textContent = 'Revisa las fechas y elige una hora final posterior al inicio.');
+  saveDialog('hours', async (owner) => {
+    await owner.reschedule({
+      ref: String(scheduling.activity_id),
+      day: start,
+      until_day: mode === 'base' ? null : end,
+      starts,
+      ends,
+    });
+    return 'Horario actualizado';
+  });
+};
+
 function changeStatus(item, status) {
+  if (status === 'hours') return reschedule(item);
+  if (status === 'start') {
+    if (item.day !== mexicoNow().day) return error('Actualiza el día antes de iniciar.');
+    return write('routine', (owner) =>
+      saveResult(owner, item, 'pending', 0, null, { timer_started: new Date().toISOString() }),
+    );
+  }
+  if (status === 'finish') {
+    const start = new Date(item.timer_started),
+      end = new Date();
+    const minutes = Math.max(1, Math.round((end - start) / 60000));
+    if (end < start || minutes > 1440)
+      return recordPractice(item.goal || item.linked, item.day, 'completed', item);
+    return write('routine', (owner) =>
+      saveResult(owner, item, 'completed', minutes, null, {
+        real_start: mexicoNow(start).time,
+        real_end: mexicoNow(end).time,
+      }),
+    );
+  }
   const goal = item.goal || item.linked;
   if (goal || data.reviews) {
     const minutes = status === 'completed' && goal ? plannedMinutes(item) : 0;
@@ -657,15 +730,22 @@ $('reviewForm').onsubmit = (e) => {
   });
 };
 function practiceFields() {
-  const show = !!practice.goal && $('practiceStatus').value === 'completed';
+  const actual = practice.item?.flexible && $('practiceStatus').value === 'completed';
+  $('sessionFields').hidden = !actual;
+  const timed = actual && !!($('realStart').value || $('realEnd').value);
+  const show = !timed && !!practice.goal && $('practiceStatus').value === 'completed';
   $('reasonLabel').hidden = !data.plans || $('practiceStatus').value !== 'missed';
   $('actualLabel').hidden = !show;
   $('actualMinutes').disabled = !show;
-  $('practiceHint').textContent = !practice.goal
-    ? 'Se guardará el resultado en tu agenda.'
-    : show
-      ? 'Escribe los minutos de esta actividad. Al editarlo se reemplaza el valor anterior.'
-      : 'Esta actividad no sumará tiempo.';
+  $('practiceHint').textContent = actual
+    ? timed
+      ? 'Si el fin es anterior al inicio, se contará hasta el día siguiente.'
+      : 'Deja ambos horarios vacíos si solo conoces la duración.'
+    : !practice.goal
+      ? 'Se guardará el resultado en tu agenda.'
+      : show
+        ? 'Escribe los minutos de esta actividad. Al editarlo se reemplaza el valor anterior.'
+        : 'Esta actividad no sumará tiempo.';
 }
 
 function recordPractice(goal, date, status, item = null) {
@@ -679,18 +759,31 @@ function recordPractice(goal, date, status, item = null) {
   $('practiceError').textContent = '';
   $('practiceStatus').value = status || (record?.status === 'pending' ? null : record?.status) || 'completed';
   $('actualMinutes').value = record?.actual_minutes || (item ? plannedMinutes(item) : goal?.minutes) || '';
+  $('realStart').value = record?.real_start?.slice(0, 5) || '';
+  $('realEnd').value = record?.real_end?.slice(0, 5) || '';
   practiceFields();
   $('practiceEditor').showModal();
 }
 
+$('realStart').oninput = $('realEnd').oninput = practiceFields;
 $('practiceStatus').onchange = practiceFields;
 $('practiceForm').onsubmit = (event) => {
   event.preventDefault();
   const { goal, date, item } = practice;
   const status = $('practiceStatus').value;
-  const minutes = goal && status === 'completed' ? Number($('actualMinutes').value) : 0;
+  let minutes = goal && status === 'completed' ? Number($('actualMinutes').value) : 0;
+  let session;
+  const real_start = $('realStart').value,
+    real_end = $('realEnd').value;
+  if (item?.flexible && status === 'completed' && (real_start || real_end)) {
+    const same = real_start === item.real_start?.slice(0, 5) && real_end === item.real_end?.slice(0, 5);
+    if (!real_start || !real_end || (!same && real_start === real_end))
+      return ($('practiceError').textContent = 'Indica un inicio y un fin distintos.');
+    minutes = same ? item.actual_minutes : realMinutes(real_start, real_end);
+    session = { real_start, real_end };
+  }
   saveDialog('practice', async (owner) => {
-    if (item) return saveResult(owner, item, status, minutes, $('reason').value.trim() || null);
+    if (item) return saveResult(owner, item, status, minutes, $('reason').value.trim() || null, session);
     await owner.recordPractice(goal.id, date, status, minutes);
     return 'Práctica actualizada';
   });
@@ -728,7 +821,7 @@ $('goalForm').onsubmit = (event) => {
   });
 };
 
-for (const id of ['goalEditor', 'practiceEditor', 'reviewEditor']) {
+for (const id of ['goalEditor', 'practiceEditor', 'reviewEditor', 'hoursEditor']) {
   const dialog = $(id);
   dialog.querySelector('.icon').onclick = () => dialog.close();
   dialog.oncancel = (event) => {
@@ -903,10 +996,10 @@ function session(next) {
   user = next;
   writing.clear();
   drafts.clear();
-  practice = selectedGoal = legacy = null;
+  scheduling = practice = selectedGoal = legacy = null;
   $('activityGoal').replaceChildren();
   goalFilter = { area: null, stage: 'active' };
-  for (const id of ['goalEditor', 'practiceEditor', 'reviewEditor']) {
+  for (const id of ['goalEditor', 'practiceEditor', 'reviewEditor', 'hoursEditor']) {
     $(id).close();
     $(id).querySelector('form').reset();
   }

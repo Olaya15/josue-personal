@@ -167,3 +167,8 @@ dialog textarea { margin-top:6px; resize:vertical }
  .results { width:100%;margin-top:8px }
  .results button { flex:1 0 auto; font-size:.74rem; padding:5px }
 }
+.taskTools { display:flex; flex-wrap:wrap; gap:0 14px }
+.taskTools button { text-align:left }
+.clockBacklog { overflow-wrap:anywhere }
+#sessionFields:not([hidden]), #dates:not([hidden]) { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)) }
+#hoursName { margin:0; overflow-wrap:anywhere }

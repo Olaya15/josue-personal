@@ -3,6 +3,7 @@ import { snapshotRows } from './domain.js';
 const pageSize = 500;
 // Within one account each tuple is unique, including days with many activities.
 const orderBy = {
+  ascenso_plans: ['day', 'kind', 'ref'],
   ascenso_goals: ['id'],
   ascenso_reviews: ['day', 'goal_id'],
   ascenso_entries: ['day', 'goal_id'],
@@ -106,7 +107,13 @@ export function createStore(db, userId) {
             true,
           )
         : [];
-      return { goals, entries, reviews, linkedLogs };
+      let plans;
+      try {
+        plans = await read('ascenso_plans');
+      } catch (e) {
+        if (!['PGRST205', '42P01'].includes(e.code)) throw e;
+      }
+      return { goals, entries, reviews, linkedLogs, plans };
     } catch (error) {
       if (['PGRST205', '42P01'].includes(error.code)) return { goals: null, entries: [] };
       return { goals: null, entries: [], goalError: error.message };
@@ -156,6 +163,12 @@ export function createStore(db, userId) {
     return data;
   }
 
+  function saveMissing(snapshot, values) {
+    const { user_id, ...fields } = snapshot;
+    if (user_id !== userId) throw failure(403);
+    return confirm(db.from('activity_logs').insert({ ...fields, ...values, user_id: userId }));
+  }
+
   async function setStatus(activityId, day, status, timing) {
     if (!['pending', 'completed', 'skipped'].includes(status)) throw new Error('Estado inválido.');
     const row = await confirm(
@@ -168,6 +181,7 @@ export function createStore(db, userId) {
                 goal_id: timing.goal_id,
                 actual_minutes: timing.actual_minutes,
                 missed: timing.missed,
+                reason: timing.reason,
               }
             : { status },
         )
@@ -223,7 +237,7 @@ export function createStore(db, userId) {
     );
   }
 
-  async function recordPractice(goalId, day, status, minutes) {
+  async function recordPractice(goalId, day, status, minutes, reason) {
     return confirm(
       db.from('ascenso_entries').upsert(
         {
@@ -232,6 +246,7 @@ export function createStore(db, userId) {
           day,
           status,
           actual_minutes: minutes,
+          reason,
         },
         { onConflict: 'user_id,goal_id,day' },
       ),
@@ -240,19 +255,17 @@ export function createStore(db, userId) {
 
   function saveReview(goal_id, day, reflection, photo, indicators) {
     return confirm(
-      db
-        .from('ascenso_reviews')
-        .upsert(
-          {
-            user_id: userId,
-            goal_id,
-            day,
-            reflection,
-            ...(indicators ? { indicators } : {}),
-            ...(photo !== undefined ? { photo } : {}),
-          },
-          { onConflict: 'user_id,goal_id,day' },
-        ),
+      db.from('ascenso_reviews').upsert(
+        {
+          user_id: userId,
+          goal_id,
+          day,
+          reflection,
+          ...(indicators ? { indicators } : {}),
+          ...(photo !== undefined ? { photo } : {}),
+        },
+        { onConflict: 'user_id,goal_id,day' },
+      ),
     );
   }
   function yearLogs(year, linked) {
@@ -283,6 +296,7 @@ export function createStore(db, userId) {
     recordPractice,
     yearLogs,
     setStatus,
+    saveMissing,
     saveNote,
     saveActivity,
     setActive,

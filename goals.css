@@ -151,3 +151,19 @@ dialog textarea { margin-top:6px; resize:vertical }
  .annualStats .yearChoice { width:100%; justify-content:space-between }
  .annualStats .yearChoice input { max-width:122px }
 }
+
+#tasks .task { flex-wrap:wrap }
+#tasks .taskName { min-width:min(140px,60%) }
+.results { display:flex; gap:5px; flex-wrap:wrap; margin-left:auto }
+.results button { width:auto; height:auto; min-height:40px; padding:6px 10px; font-size:.78rem; border:1px solid #42536b; color:#cdd8e5 }
+.results .check::before { display:none }
+.results .check[aria-pressed=true] { background:#204437; color:#acf4cc }
+.results .miss[aria-pressed=true] { background:#502c32; color:#ffb9bb }
+.results .skip[aria-pressed=true],.heat.skipped { background:#415572; color:white }
+.heat.rest { background:repeating-linear-gradient(130deg,#627a99 0 2px,transparent 2px 4px) }
+.heat.outside { background:transparent; box-shadow:inset 0 0 0 1px #293442 }
+#dayReasons p { white-space:pre-wrap; overflow-wrap:anywhere; padding:10px; border-left:2px solid var(--gold); margin:10px 0 }
+@media(max-width:600px){
+ .results { width:100%;margin-top:8px }
+ .results button { flex:1 0 auto; font-size:.74rem; padding:5px }
+}

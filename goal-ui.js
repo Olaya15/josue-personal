@@ -1,6 +1,6 @@
 import { $, el, button, format, icon, duration, weekLabels } from './ui.js';
 import { areas, stage, annualSummary, calendarDates } from './goals.js';
-import { weekday } from './domain.js';
+import { historyFor, weekday } from './domain.js';
 
 const dateFormatter = new Intl.DateTimeFormat('es-MX', {
   day: 'numeric',
@@ -114,11 +114,7 @@ function goalCard(g, today, actions, data) {
       }
     } else
       card.append(
-        el(
-          'p',
-          'practicePlan',
-          'En Rutina, vincula una actividad a esta meta para empezar a sumar tiempo.',
-        ),
+        el('p', 'practicePlan', 'En Rutina, vincula una actividad a esta meta para empezar a sumar tiempo.'),
       );
     if (data.reviews) {
       controls.append(
@@ -281,13 +277,13 @@ export function renderGoals(data, today, filter, actions) {
 const states = {
   completed: 'Cumplido',
   missed: 'Sin cumplir',
-  skipped: 'Omitido',
-  rest: 'Descanso',
+  skipped: 'Descanso extra',
+  rest: 'Descanso programado',
   missing: 'Sin registro',
   pending: 'Pendiente',
   future: 'Futuro',
-  outside: 'Fuera de la meta',
-  unknown: 'Sin datos',
+  outside: 'Fuera del plan',
+  unknown: 'Sin registro',
 };
 
 function yearCard(days, today, records, goal, title, color, actions) {
@@ -381,9 +377,9 @@ export function renderYear(data, today, year, logs, actions) {
     return;
   }
   const legend = el('div', 'annualLegend');
-  for (const key of ['completed', 'missed', 'skipped', 'missing', 'pending', 'future']) {
+  for (const key of ['completed', 'missed', 'rest', 'skipped', 'missing', 'pending', 'future', 'outside']) {
     const label = el('small');
-    label.append(el('i', 'heat ' + key), key === 'skipped' ? 'Descanso u omisión' : states[key]);
+    label.append(el('i', 'heat ' + key), states[key]);
     legend.append(label);
   }
   root.append(
@@ -391,29 +387,59 @@ export function renderYear(data, today, year, logs, actions) {
     el(
       'p',
       'caption',
-      'Toca un cuadro para ver el día. El porcentaje incluye los días cumplidos e incumplidos. Una actividad pendiente de días anteriores cuenta como incumplida. Los descansos y los días sin registro quedan fuera.',
+      'Solo cuentan los cumplidos y sin cumplir. Los días libres de tu rutina son automáticos. Usa Descanso extra si decides descansar en un día programado. Los pendientes pasan a sin cumplir al día siguiente.',
     ),
   );
   const days = calendarDates(String(year));
   const cards = [];
-  for (const g of data.focus) {
-    if (
-      !g.activity ||
-      !g.started_on ||
-      g.started_on > days.at(-1) ||
-      (g.finished_on && g.finished_on < days[0])
-    )
-      continue;
-    cards.push(yearCard(days, today, g.records, g, g.activity, areas[g.area][2], actions));
-  }
   const groups = new Map();
+  const practices = new Map(
+    data.focus
+      .filter(
+        (g) =>
+          g.activity &&
+          g.started_on &&
+          g.started_on <= days.at(-1) &&
+          (!g.finished_on || g.finished_on >= days[0]),
+      )
+      .map((g) => [g.id, new Map(g.records)]),
+  );
   for (const log of logs) {
     if (!groups.has(log.activity_id)) groups.set(log.activity_id, new Map());
     groups.get(log.activity_id).set(log.day, log);
   }
+  const start = data.plans?.[0]?.day;
+  const histories = days.filter((d) => d <= today && d >= start).map((d) => [d, historyFor(data.plans, d)]);
+  for (const [d, h] of histories) {
+    for (const id of h.routines.keys()) if (!groups.has(id)) groups.set(id, new Map());
+  }
+  function complete(records, id, type) {
+    for (const [d, h] of histories) {
+      if (records.has(d)) continue;
+      const a = h[type].get(id);
+      const status = !a
+        ? 'outside'
+        : !a.weekdays.includes(weekday(d))
+          ? 'rest'
+          : d === today
+            ? 'pending'
+            : 'missed';
+      records.set(d, { status, day: d, title_snapshot: a?.title, goal_id: a?.goal_id });
+    }
+  }
+  for (const [id, records] of practices) {
+    const g = data.focus.find((x) => x.id === id);
+    complete(records, id, 'practices');
+    cards.push(yearCard(days, today, records, g, g.activity, areas[g.area][2], actions));
+  }
+  for (const [id, records] of groups) complete(records, id, 'routines');
   for (const records of groups.values()) {
-    const title = [...records.values()].at(-1).title_snapshot || 'Actividad';
-    const goal = data.focus.find((g) => g.id === [...records.values()].at(-1).goal_id);
+    const latest = [...records.values()]
+      .filter((r) => r.title_snapshot)
+      .sort((a, b) => a.day.localeCompare(b.day))
+      .at(-1);
+    const title = latest?.title_snapshot || 'Actividad';
+    const goal = data.focus.find((g) => g.id === latest?.goal_id);
     const color = goal ? areas[goal.area][2] : Object.values(areas)[cards.length % 9][2];
     cards.push(yearCard(days, today, records, null, title, color, actions));
   }

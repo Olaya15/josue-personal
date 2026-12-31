@@ -89,7 +89,12 @@ export const duration = (minutes) =>
   [minutes >= 60 && Math.floor(minutes / 60) + ' h', minutes % 60 && (minutes % 60) + ' min']
     .filter(Boolean)
     .join(' ') || '0 min';
-const statuses = { completed: 'Completada', skipped: 'Omitida', pending: 'Pendiente', missed: 'Sin cumplir' };
+const statuses = {
+  completed: 'Completada',
+  skipped: 'Descanso extra',
+  pending: 'Pendiente',
+  missed: 'Sin cumplir',
+};
 const emptyText = {
   future: 'Aún no hay actividades previstas.',
   missing: 'No hay registros de esta fecha.',
@@ -112,32 +117,32 @@ function task(item, future, change) {
     ),
   );
   if ((goal || item.canMarkMissed) && !future) {
-    const label = item.actual_minutes
-      ? duration(item.actual_minutes) + ' · Editar'
-      : goal
-        ? 'Registrar práctica'
-        : 'Cambiar resultado';
+    const label = item.reason
+      ? 'Editar motivo'
+      : ['skipped', 'missed'].includes(status)
+        ? 'Editar resultado o motivo'
+        : item.actual_minutes
+          ? duration(item.actual_minutes) + ' · Editar'
+          : goal
+            ? 'Registrar práctica'
+            : 'Cambiar resultado';
     info.append(button(label, 'practiceLink', () => change(item, 'record')));
   }
+  if (item.reason) info.append(el('small', '', item.reason));
   row.append(time, info);
   if (!future) {
-    const done = status === 'completed',
-      skipped = status === 'skipped';
-    const skip = button(
-      (skipped ? 'Restaurar ' : 'Omitir ') + title,
-      'icon skip',
-      () => change(item, skipped ? 'pending' : 'skipped'),
-      skipped ? 'refresh' : 'skip',
-    );
-    const check = button(
-      (done ? 'Desmarcar ' : 'Completar ') + title,
-      'check',
-      () => change(item, done ? 'pending' : 'completed'),
-      'check',
-    );
-    skip.setAttribute('aria-pressed', skipped);
-    check.setAttribute('aria-pressed', done);
-    row.append(skip, check);
+    const controls = el('div', 'results');
+    function choice(value, label, cls) {
+      const selected = status === value;
+      const b = button(label, cls, () => change(item, selected ? 'pending' : value));
+      b.setAttribute('aria-pressed', selected);
+      b.setAttribute('aria-label', (selected ? 'Desmarcar ' : '') + label + ' · ' + title);
+      controls.append(b);
+    }
+    choice('completed', 'La hice', 'check');
+    if (goal || item.canMarkMissed) choice('missed', 'No la hice', 'miss');
+    choice('skipped', 'Descanso extra', 'skip');
+    row.append(controls);
   }
   return row;
 }
@@ -225,12 +230,13 @@ function renderClock(items, now, change) {
     if (current || !next) {
       const minutes = goal && plannedMinutes(item);
       actions.append(
-        button(minutes ? 'Hecha · ' + duration(minutes) : 'Hecha', 'primary', () =>
+        button(minutes ? 'La hice · ' + duration(minutes) : 'La hice', 'primary', () =>
           change(item, 'completed'),
         ),
       );
       if (item.goal || item.canMarkMissed)
         actions.append(button('No la hice', 'secondary', () => change(item, 'missed')));
+      actions.append(button('Descanso extra', 'secondary', () => change(item, 'skipped')));
       if (goal) actions.append(button('Ajustar tiempo', 'practiceLink', () => change(item, 'record')));
     }
     if (past.length && (current || next))
@@ -254,7 +260,7 @@ export function renderToday(data, now, name, change, openRoutine, note) {
     ...[
       [done, 'Completadas'],
       [pending + missed, future ? 'Previstas' : missed ? 'Sin completar' : 'Pendientes'],
-      [skipped, 'Omitidas'],
+      [skipped, 'Descansos'],
     ].map(([n, text]) => {
       const div = el('div');
       div.append(el('strong', '', n), el('span', '', text));
@@ -277,10 +283,10 @@ export function renderToday(data, now, name, change, openRoutine, note) {
     : future
       ? 'Vista previa de tu rutina. Puedes marcar las actividades cuando llegue el día.'
       : kind === 'rest'
-        ? 'Las omisiones se excluyen del cálculo.'
+        ? 'El descanso extra no afecta tu porcentaje.'
         : today
-          ? 'Cuentan las completadas y las pendientes cuya hora ya llegó. Usa − para omitir.'
-          : 'Solo se muestran las actividades registradas ese día.';
+          ? '«No la hice» cuenta como falta. «Descanso extra» queda fuera del cálculo. Pulsa otra vez para desmarcar.'
+          : 'Puedes corregir los resultados de este día.';
   const next = items.find(
     (i) => i.status === 'pending' && i.start_time && (!today || i.start_time > now.time),
   );
@@ -344,7 +350,7 @@ export function renderWeek(day, at, onDay) {
       for (const item of d.items) {
         const row = el('div', 'weekItem ' + item.status);
         row.append(el('small', '', item.start_time || '—'), el('span', '', item.title));
-        if (item.status !== 'pending') row.append(icon(item.status === 'completed' ? 'check' : 'skip'));
+        if (item.status !== 'pending') row.append(el('small', '', statuses[item.status]));
         card.append(row);
       }
       if (!d.items.length) card.append(el('small', '', emptyText[d.kind]));

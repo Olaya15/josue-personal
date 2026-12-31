@@ -1,7 +1,16 @@
 import { db } from './client.js';
 import { setupRecovery } from './recovery.js';
 import { createStore } from './data.js';
-import { dailyPurpose, buildDay, plannedMinutes, mexicoNow, shift, weekStart } from './domain.js';
+import {
+  historyFor,
+  snapshotRows,
+  dailyPurpose,
+  buildDay,
+  plannedMinutes,
+  mexicoNow,
+  shift,
+  weekStart,
+} from './domain.js';
 import {
   $,
   icon,
@@ -111,7 +120,20 @@ function render() {
   };
   const logs = data.logs.filter(visibleLog);
   const at = (d) => {
-    const view = buildDay(d, available, logs, now, practicesFor(data.focus, d, now.day));
+    const history = d < now.day ? historyFor(data.plans, d) : null;
+    const missing = history
+      ? snapshotRows(d, [...history.routines.values()], data.logs, user.id).map((row) => ({
+          ...row,
+          virtual: row,
+        }))
+      : [];
+    const view = buildDay(
+      d,
+      available,
+      [...logs, ...missing],
+      now,
+      practicesFor(data.focus, d, now.day, history?.practices),
+    );
     for (const item of view.items) {
       if (item.goal) continue;
       item.canMarkMissed = !!data.reviews;
@@ -204,6 +226,12 @@ function render() {
       renderStats(day, range, at, openDay, now, data.focus, data.notes);
       break;
     case 'journal':
+      $('dayReasons').replaceChildren(
+        ...at(day)
+          .items.filter((i) => i.reason)
+          .map((i) => el('p', '', i.title + ' · ' + i.reason)),
+      );
+
       if ($('notes').value !== note) $('notes').value = note;
       noteStatus();
       break;
@@ -323,29 +351,31 @@ async function write(key, operation, { rollback, alert, reload } = {}) {
   }
 }
 
-async function saveResult(owner, item, status, minutes) {
+async function saveResult(owner, item, status, minutes, reason = item.reason) {
+  if (!data.plans) reason = undefined;
+  else if (!['missed', 'skipped'].includes(status)) reason = null;
   const goal = item.goal || item.linked;
   // Update the local view only from the row returned by Supabase. A check
   // needs one write even when the goal already spans several years.
   if (item.goal) {
-    const saved = await owner.recordPractice(goal.id, item.day, status, minutes);
+    const saved = await owner.recordPractice(goal.id, item.day, status, minutes, reason);
     if (owner !== store) return;
     data.entries = data.entries.filter((r) => r.day !== item.day || r.goal_id !== goal.id);
     data.entries.push(saved);
   } else {
-    const saved = await owner.setStatus(
-      item.activity_id,
-      item.day,
-      status === 'missed' ? 'pending' : status,
-      {
-        goal_id: goal?.id || null,
-        actual_minutes: minutes,
-        missed: status === 'missed',
-      },
-    );
+    const timing = {
+      goal_id: goal?.id || null,
+      actual_minutes: minutes,
+      missed: status === 'missed',
+      reason,
+    };
+    const value = status === 'missed' ? 'pending' : status;
+    const saved = item.virtual
+      ? await owner.saveMissing(item.virtual, { ...timing, status: value })
+      : await owner.setStatus(item.activity_id, item.day, value, timing);
     if (owner !== store) return;
     const matches = (r) => r.day === item.day && r.activity_id === item.activity_id;
-    data.logs = data.logs.map((r) => (matches(r) ? saved : r));
+    data.logs = [...data.logs.filter((r) => !matches(r)), saved];
     data.linkedLogs = data.linkedLogs.filter((r) => !matches(r));
     if (saved.goal_id && saved.status === 'completed') data.linkedLogs.push(saved);
   }
@@ -628,6 +658,7 @@ $('reviewForm').onsubmit = (e) => {
 };
 function practiceFields() {
   const show = !!practice.goal && $('practiceStatus').value === 'completed';
+  $('reasonLabel').hidden = !data.plans || !['missed', 'skipped'].includes($('practiceStatus').value);
   $('actualLabel').hidden = !show;
   $('actualMinutes').disabled = !show;
   $('practiceHint').textContent = !practice.goal
@@ -644,6 +675,7 @@ function recordPractice(goal, date, status, item = null) {
   if (page === 'year') yearSelection = date;
   $('practiceTitle').textContent =
     (item?.title || goal.activity) + ' · ' + format(date, { dateStyle: 'medium' });
+  $('reason').value = item?.reason || '';
   $('practiceError').textContent = '';
   $('practiceStatus').value = status || (record?.status === 'pending' ? null : record?.status) || 'completed';
   $('actualMinutes').value = record?.actual_minutes || (item ? plannedMinutes(item) : goal?.minutes) || '';
@@ -658,7 +690,7 @@ $('practiceForm').onsubmit = (event) => {
   const status = $('practiceStatus').value;
   const minutes = goal && status === 'completed' ? Number($('actualMinutes').value) : 0;
   saveDialog('practice', async (owner) => {
-    if (item) return saveResult(owner, item, status, minutes);
+    if (item) return saveResult(owner, item, status, minutes, $('reason').value.trim() || null);
     await owner.recordPractice(goal.id, date, status, minutes);
     return 'Práctica actualizada';
   });
@@ -910,6 +942,7 @@ function session(next) {
     'reviewError',
     'dayClock',
     'editHint',
+    'dayReasons',
     'dailyMessage',
     'dailyGoal',
     'greeting',

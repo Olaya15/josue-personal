@@ -35,9 +35,11 @@ test('metas y minutos aislados por cuenta, incluso al enlazar registros', async 
   await db.exec(
     await readFile(new URL('../supabase/migrations/005_review_indicators.sql', import.meta.url), 'utf8'),
   );
-  await db.exec(await readFile(new URL('../supabase/migrations/006_schedule_history.sql',import.meta.url),'utf8'));
+  await db.exec(
+    await readFile(new URL('../supabase/migrations/006_schedule_history.sql', import.meta.url), 'utf8'),
+  );
   await db.exec('set role anon');
-  for (const table of ['ascenso_goals', 'ascenso_entries', 'ascenso_reviews','ascenso_plans'])
+  for (const table of ['ascenso_goals', 'ascenso_entries', 'ascenso_reviews', 'ascenso_plans'])
     await assert.rejects(db.query('select * from ' + table), /permission denied/);
   await db.exec(`set role authenticated; set test.uid = '${first.id}'`);
   const goal = (
@@ -66,9 +68,9 @@ test('metas y minutos aislados por cuenta, incluso al enlazar registros', async 
     'insert into activity_logs(user_id,goal_id,day,actual_minutes) values ($1,$2,current_date,30)',
   ];
   for (const query of links) await db.query(query, [first.id, goal.id]);
-  assert.equal((await db.query('select * from ascenso_plans')).rows.length,3);
+  assert.equal((await db.query('select * from ascenso_plans')).rows.length, 3);
   await db.exec(`set test.uid = '${second.id}'`);
-  for (const table of ['ascenso_goals', 'ascenso_entries', 'ascenso_reviews','ascenso_plans']) {
+  for (const table of ['ascenso_goals', 'ascenso_entries', 'ascenso_reviews', 'ascenso_plans']) {
     assert.equal((await db.query('select * from ' + table)).rows.length, 0);
     assert.equal((await db.query('update ' + table + ' set user_id=user_id')).affectedRows, 0);
   }

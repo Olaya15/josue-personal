@@ -49,11 +49,15 @@ function covers(g, day) {
 }
 
 // An unrecorded day in the past is never reconstructed as a failed practice.
-export function practicesFor(goals, day, today) {
+export function practicesFor(goals, day, today, history) {
   const items = [];
   for (const goal of goals) {
     if (!goal.weekdays) continue;
-    const record = goal.records.get(day);
+    const plan = history?.get(goal.id);
+    const record =
+      goal.records.get(day) ||
+      (day < today && plan?.weekdays.includes(weekday(day)) ? { status: 'missed' } : null);
+    const schedule = plan || goal;
     if (
       !record &&
       (goal.practice_enabled === false ||
@@ -64,13 +68,14 @@ export function practicesFor(goals, day, today) {
     )
       continue;
     items.push({
-      goal,
+      goal: plan ? { ...goal, minutes: plan.minutes } : goal,
       day,
       activity_id: 'goal/' + goal.id,
-      title: goal.activity,
+      title: schedule.activity,
+      reason: record?.reason,
       status: record?.status || 'pending',
       actual_minutes: record?.actual_minutes || 0,
-      start_time: goal.start_time.slice(0, 5),
+      start_time: schedule.start_time.slice(0, 5),
       end_time: null,
       pillars: [goal.area],
     });

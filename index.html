@@ -78,7 +78,7 @@
         <button data-page="week"><i data-icon="calendar"></i>Semana</button>
         <button data-page="routine"><i data-icon="repeat"></i>Rutina</button>
         <button data-page="goals"><i data-icon="goals"></i>Metas</button>
-        <button data-page="stats"><i data-icon="chart"></i>Progreso</button>
+        <button data-page="stats"><i data-icon="chart"></i>Evolución</button>
         <button data-page="year" aria-label="Panorama anual"><i data-icon="year"></i><span>Panorama anual</span><span>Año</span></button>
         <button data-page="journal"><i data-icon="book"></i>Diario</button>
       </nav>
@@ -136,7 +136,7 @@
             <div class="rail">
               <section class="panel" id="upcoming"></section>
               <section class="panel">
-                <div class="panelHead"><h3>Últimos 7 días</h3><button class="icon" id="openStats" aria-label="Ver progreso" data-icon="arrow"></button></div>
+                <div class="panelHead"><h3>Últimos 7 días</h3><button class="icon" id="openStats" aria-label="Ver evolución" data-icon="arrow"></button></div>
                 <div id="miniChart"></div>
               </section>
               <section class="panel">
@@ -171,10 +171,12 @@
               <button id="openYear" class="primary"><i data-icon="year"></i>Panorama anual</button>
             </div>
             <div id="metrics"></div>
+            <div id="insights"></div>
             <div id="chart"></div>
             <p class="caption" id="comparison"></p>
             <div id="details"></div>
           </div>
+          <div id="evolution"></div>
           <div class="panel" id="pillars" hidden></div>
           <details class="panel">
             <summary>Cómo se calcula el avance</summary>
@@ -233,6 +235,10 @@
       <p id="reviewTitle"></p>
       <label>¿Qué lograste y qué sigue?<textarea id="reflection" rows="5" maxlength="2000" required placeholder="¿Qué puedes hacer hoy que antes te costaba?"></textarea></label>
       <p class="caption">Puedes editar el registro de hoy. Las horas se calculan desde la agenda.</p>
+      <details><summary>Indicadores personales (opcional)</summary>
+        <label>Un indicador por línea, hasta ocho<textarea id="indicators" rows="3" maxlength="1000" placeholder="Flexiones = 15&#10;Distancia (km) = 3.5"></textarea></label>
+        <small>Usa el mismo nombre y unidad para comparar tus revisiones.</small>
+      </details>
       <label>Próxima revisión (opcional)<input type="date" id="nextReview" max="9998-12-31"></label>
       <label>Foto privada (opcional)<input type="file" id="photo" accept="image/png,image/jpeg,image/webp"></label>
       <small>Una foto comprimida por revisión. Elegir otra reemplaza la anterior.</small>

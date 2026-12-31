@@ -1,3 +1,6 @@
+import { areas } from './goals.js';
+import { plannedMinutes } from './domain.js';
+import { duration, button } from './ui.js';
 import { shift, weekday, summarize } from './domain.js';
 import { $, el, format, weekLabels } from './ui.js';
 
@@ -85,21 +88,6 @@ export function renderMini(day, at, onDay) {
   $('miniChart').replaceChildren(bars(dates(day, '7', at), onDay, true));
 }
 
-function calendar(days, selected, onDay) {
-  const grid = el('div', 'statGrid');
-  weekLabels.forEach((name) => grid.append(el('small', '', name)));
-  for (const item of days) {
-    const button = dayButton(item, onDay, 'statCell');
-    if (item === days[0]) button.style.gridColumnStart = weekday(item.day);
-    if (item.day === selected) button.setAttribute('aria-current', 'date');
-    if (item.percent == null) button.classList.add('noScore');
-    else button.style.setProperty('--shade', 0.07 + (0.22 * item.percent) / 100);
-    button.append(el('strong', '', Number(item.day.slice(-2))), el('small', '', pct(item.percent)));
-    grid.append(button);
-  }
-  return grid;
-}
-
 function comparison(days, range, totals, at) {
   if (days[0].kind === 'future') return 'Las fechas futuras todavía no cuentan para tu avance.';
   if (!totals.recorded) {
@@ -166,40 +154,311 @@ function renderPillars(days) {
   );
 }
 
-export function renderStats(day, range, at, onDay) {
-  const days = dates(day, range, at);
+const weekdays = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+const slots = ['00–06 h', '06–12 h', '12–18 h', '18–24 h'];
+const dateFull = (d) => format(d, { day: 'numeric', month: 'short', year: 'numeric' });
+const rate = (b) => (b.total ? Math.round((100 * b.done) / b.total) : null);
+const bucket = (name) => ({ name, total: 0, done: 0, dates: new Set() });
+export function analyze(days, now, goals) {
   const totals = summarize(days);
-  for (const button of $('range').querySelectorAll('button')) {
-    button.setAttribute('aria-pressed', String(button.dataset.days === range));
+  const byDay = weekdays.map(bucket),
+    byTime = slots.map(bucket),
+    byArea = new Map(),
+    habits = new Map();
+  let minutes = 0,
+    active = 0;
+  const elapsed = days.filter((d) => d.day <= now.day);
+  const within = (d) => !!d && elapsed.length > 0 && d >= elapsed[0].day && d <= elapsed.at(-1).day;
+  for (const d of elapsed) {
+    if (d.done) active++;
+    for (const i of d.items) {
+      if (i.status === 'skipped' || (i.status === 'pending' && d.day === now.day && i.start_time > now.time))
+        continue;
+      const done = i.status === 'completed';
+      const key = i.activity_id;
+      if (!habits.has(key)) habits.set(key, bucket(i.title));
+      const groups = [byDay[weekday(d.day) - 1], habits.get(key)];
+      if (i.start_time) groups.push(byTime[Math.floor(Number(i.start_time.slice(0, 2)) / 6)]);
+      for (const group of groups) {
+        group.total++;
+        group.done += Number(done);
+        group.dates.add(d.day);
+      }
+      const goal = i.goal || i.linked;
+      if (!goal) continue;
+      const actual = done ? i.actual_minutes || 0 : 0;
+      minutes += actual;
+      if (!byArea.has(goal.area))
+        byArea.set(goal.area, { key: goal.area, actual: 0, plan: 0, rows: new Map() });
+      const area = byArea.get(goal.area);
+      const id = goal.id + '/' + key;
+      if (!area.rows.has(id)) area.rows.set(id, { title: i.title, goal: goal.title, actual: 0, plan: 0 });
+      for (const row of [area, area.rows.get(id)]) {
+        row.actual += actual;
+        row.plan += plannedMinutes(i);
+      }
+    }
   }
+  return {
+    ...totals,
+    minutes,
+    active,
+    within,
+    byDay,
+    byTime,
+    habits: [...habits.values()],
+    distribution: [...byArea.values()].sort((a, b) => b.actual - a.actual),
+    finished: goals.filter((g) => within(g.finished_on)).length,
+  };
+}
+function block(label, title) {
+  const node = el('section', 'panel evoBlock');
+  node.append(el('div', 'eyebrow', label), el('h2', '', title));
+  return node;
+}
+function line(title, value, percent, color) {
+  const row = el('div', 'evLine');
+  const track = el('div', 'evTrack'),
+    fill = el('div');
+  fill.style.width = (percent || 0) + '%';
+  if (color) fill.style.background = color;
+  track.append(fill);
+  row.append(el('span', '', title), track, el('strong', '', value));
+  return row;
+}
+function patterns(title, groups) {
+  const box = el('div');
+  box.append(el('h3', '', title));
+  for (const b of groups)
+    box.append(line(b.name, b.total ? b.done + '/' + b.total + ' · ' + pct(rate(b)) : '—', rate(b)));
+  return box;
+}
+function results(goals, current) {
+  const node = block('Tener', 'Resultados y revisiones');
+  for (const g of goals) {
+    const reviews = g.reviews.filter((r) => current.within(r.day));
+    if (!reviews.length && !current.within(g.finished_on)) continue;
+    const box = el('details', 'outcome');
+    box.open = !node.querySelector('details');
+    box.append(el('summary', '', g.title));
+    if (g.starting_point) box.append(el('p', '', 'Punto de partida · ' + g.starting_point));
+    if (current.within(g.finished_on))
+      box.append(el('strong', 'when', 'Lograda el ' + dateFull(g.finished_on)));
+    const gallery = el('div', 'evGallery');
+    for (const r of reviews) {
+      const prev = g.reviews[g.reviews.indexOf(r) - 1];
+      const item = el('article');
+      item.append(
+        el('strong', '', dateFull(r.day)),
+        el(
+          'small',
+          '',
+          duration(r.minutes) +
+            ' acumulados' +
+            (prev ? ' · ' + duration(r.minutes - prev.minutes) + ' desde la anterior' : ''),
+        ),
+      );
+      if (r.photo?.startsWith('data:image/jpeg;base64,')) {
+        const img = el('img', 'reviewPhoto');
+        img.src = r.photo;
+        img.alt = 'Revisión del ' + dateFull(r.day);
+        img.loading = 'lazy';
+        item.append(img);
+      }
+      item.append(el('p', '', r.reflection));
+      for (const m of r.indicators || []) {
+        if (!m?.name || !Number.isFinite(m.value)) continue;
+        const last = prev?.indicators?.find((x) => x?.name === m.name);
+        item.append(el('strong', 'when', m.name + ' · ' + (last ? last.value + ' → ' : '') + m.value));
+      }
+      gallery.append(item);
+    }
+    box.append(gallery);
+    node.append(box);
+  }
+  if (!node.querySelector('details'))
+    node.append(
+      el(
+        'p',
+        '',
+        'Sin revisiones ni metas logradas en estas fechas. En Metas, elige Revisar avance para documentar tus resultados.',
+      ),
+    );
+  return node;
+}
+export function renderStats(day, range, at, onDay, now, goals, notes) {
+  const days = dates(day, range, at);
+  const current = analyze(days, now, goals);
+  const end = shift(days[0].day, -1);
+  const start = range === 'month' ? end.slice(0, 8) + '01' : shift(days[0].day, -days.length);
+  const previous = daysBetween(start, end, at);
+  const elapsed = days.filter((d) => d.day <= now.day);
+  const before = analyze(
+    elapsed.length < days.length ? previous.slice(0, elapsed.length) : previous,
+    now,
+    goals,
+  );
+  for (const b of $('range').querySelectorAll('button'))
+    b.setAttribute('aria-pressed', String(b.dataset.days === range));
   $('period').textContent = periodTitle(days);
   const metrics = [
-    ['Avance', pct(totals.percent)],
-    ['Completadas', totals.done],
-    [
-      'Sin completar',
-      totals.pending + days.reduce((n, d) => n + d.items.filter((i) => i.status === 'missed').length, 0),
-    ],
-    ['Omitidas', totals.skipped],
+    ['Cumplimiento', 'percent', pct],
+    ['Tiempo en metas', 'minutes', duration],
+    ['Días activos', 'active', String],
+    ['Completadas', 'done', String],
+    ['Metas logradas', 'finished', String],
   ];
   $('metrics').replaceChildren(
-    ...metrics.map(([label, value]) => {
-      const metric = el('div');
-      metric.append(el('small', '', label), el('strong', '', value));
-      return metric;
+    ...metrics.map(([label, key, show]) => {
+      const div = el('div');
+      const compare = before.recorded && current.recorded;
+      const delta = current[key] - before[key];
+      const diff =
+        (delta > 0 ? '+' : delta < 0 ? '−' : '') +
+        (key === 'minutes' ? duration(Math.abs(delta)) : Math.abs(delta) + (key === 'percent' ? ' pts' : ''));
+      div.append(
+        el('small', '', label),
+        el('strong', '', elapsed.length ? show(current[key]) : '—'),
+        el('small', 'evDelta', compare ? diff + ' vs. anterior' : 'Sin comparación'),
+      );
+      return div;
     }),
   );
-  $('chart').replaceChildren(bars(days, onDay));
-  $('comparison').textContent = comparison(days, range, totals, at);
-  const details = $('details');
-  details.replaceChildren();
-  if (days.length > 7) details.append(el('h3', '', 'Avance por día'), calendar(days, day, onDay));
-  details.append(
+  const insight = $('insights');
+  insight.replaceChildren(
+    el('h3', '', range === '7' ? 'Tu semana en perspectiva' : 'Tu periodo en perspectiva'),
+  );
+  $('comparison').textContent = comparison(days, range, current, at);
+  const top = current.distribution[0];
+  if (top?.actual)
+    insight.append(
+      el(
+        'p',
+        '',
+        'La mayor inversión fue en ' +
+          areas[top.key][0] +
+          ' · ' +
+          duration(top.actual) +
+          ' de ' +
+          duration(current.minutes) +
+          '.',
+      ),
+    );
+  const recurring = current.habits.filter((h) => h.dates.size >= 3).sort((a, b) => rate(a) - rate(b));
+  const low = recurring[0],
+    high = recurring.at(-1);
+  if (high && high.done === high.total)
+    insight.append(el('p', '', 'Completaste «' + high.name + '» las ' + high.total + ' veces que tocaba.'));
+  if (low && low.total - low.done >= 2)
+    insight.append(
+      el(
+        'p',
+        '',
+        'Quedaron sin completar ' +
+          (low.total - low.done) +
+          ' de ' +
+          low.total +
+          ' sesiones de «' +
+          low.name +
+          '». ¿Qué cambiarías en tu rutina?',
+      ),
+    );
+  const ser = block('Ser', 'Constancia y horarios');
+  const grid = el('div', 'evGrid');
+  grid.append(patterns('Por día', current.byDay), patterns('Por hora programada · CDMX', current.byTime));
+  const times = current.byTime.filter((t) => t.dates.size >= 3).sort((a, b) => rate(b) - rate(a));
+  ser.append(
+    grid,
+    el('p', 'caption', 'Completadas sobre evaluables. El horario corresponde al inicio previsto.'),
+  );
+  if (times.length >= 2 && rate(times[0]) > rate(times[1]))
+    ser.append(
+      el(
+        'p',
+        '',
+        'Entre las franjas con al menos tres días registrados, tu mayor cumplimiento fue de ' +
+          times[0].name +
+          ' (' +
+          pct(rate(times[0])) +
+          ').',
+      ),
+    );
+  if (elapsed.length > 7) {
+    const weeks = el('div', 'outcome');
+    weeks.append(el('h3', '', 'Tendencia por bloques de 7 días'));
+    for (let i = 0; i < elapsed.length; i += 7) {
+      const section = elapsed.slice(i, i + 7);
+      const result = summarize(section);
+      weeks.append(
+        line(
+          dateLabel(section[0].day) + ' – ' + dateLabel(section.at(-1).day),
+          pct(result.percent),
+          result.percent,
+        ),
+      );
+    }
+    ser.append(weeks);
+  }
+  const journal = elapsed.filter((d) => notes[d.day]?.trim());
+  if (journal.length) {
+    const diary = el('details', 'outcome');
+    diary.append(el('summary', '', 'Reflexiones del diario · ' + journal.length));
+    for (const d of journal.reverse())
+      diary.append(
+        button(dateFull(d.day), 'practiceLink', () => onDay(d.day)),
+        el('p', '', notes[d.day]),
+      );
+    ser.append(diary);
+  }
+  const work = block('Hacer', 'Tiempo por área');
+  work.append(
+    el(
+      'p',
+      '',
+      'Abre un área para ver sus metas y actividades. Las barras indican la proporción del tiempo registrado.',
+    ),
+  );
+  for (const a of current.distribution) {
+    const [name, , color] = areas[a.key];
+    const box = el('details', 'outcome'),
+      heading = el('summary');
+    heading.append(
+      line(name, duration(a.actual), current.minutes ? (100 * a.actual) / current.minutes : 0, color),
+    );
+    box.append(
+      heading,
+      el('small', '', 'Plan conocido · ' + duration(a.plan) + '    /    Registrado · ' + duration(a.actual)),
+    );
+    for (const row of a.rows.values())
+      box.append(
+        el(
+          'p',
+          '',
+          row.goal +
+            ' · ' +
+            row.title +
+            ' — ' +
+            duration(row.actual) +
+            ' registrados / ' +
+            duration(row.plan) +
+            ' previstos',
+        ),
+      );
+    work.append(box);
+  }
+  if (!current.distribution.length)
+    work.append(el('p', '', 'Sin actividades evaluables vinculadas a metas en este periodo.'));
+  work.append(
     el(
       'p',
       'caption',
-      'Toca una fecha para ver su agenda. El guion indica que no hay porcentaje disponible.',
+      'Solo se incluyen actividades vinculadas con registro. El plan suma duraciones disponibles. Al marcar una actividad se usa la duración prevista salvo que la corrijas.',
     ),
+  );
+  $('evolution').replaceChildren(ser, work, results(goals, current));
+  $('chart').replaceChildren(bars(days, onDay));
+  $('details').replaceChildren(
+    el('small', '', 'Selecciona una barra para consultar el día. Omitidas · ' + current.skipped),
   );
   renderPillars(days);
 }

@@ -109,3 +109,36 @@ button.statBar:hover .statTrack, .statCell:hover { outline: 1px solid var(--gold
   .statCell small, .statBar strong, .statBar small { font-size: .67rem; }
   #chart { --track-height: 110px; }
 }
+
+#metrics {grid-template-columns:repeat(5,minmax(0,1fr));margin:16px 0}
+#metrics > div {padding-inline:12px}
+#metrics strong {font-size:clamp(1.1rem,2vw,1.65rem)}
+#metrics .evDelta {display:block;font-size:.72rem;margin-top:5px}
+#insights {padding:16px 18px;border:1px solid #35465a;border-radius:14px;background:linear-gradient(110deg,#202f40,#172230)}
+#insights h3 {color:var(--gold)}
+#insights p,.evoBlock p {font-size:.89rem;margin-top:8px;color:#bdc9d7}
+#chart {--track-height:85px;margin-top:18px}
+#evolution {display:grid;gap:var(--gap);margin:var(--gap) 0}
+#evolution .panel {margin:0;overflow-wrap:anywhere}
+.evoBlock h2 {margin:6px 0 15px}
+.evGrid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:30px}
+.evGrid h3 {font-size:.9rem;margin:6px 0 12px}
+.evLine {display:grid;grid-template-columns:minmax(75px,1fr) 1.6fr minmax(83px,auto);align-items:center;gap:10px;font-size:.82rem;padding:6px 0;font-variant-numeric:tabular-nums}
+.evLine strong {font-size:.78rem;text-align:right}
+.evTrack {height:7px;background:#2c3849;border-radius:6px;overflow:hidden}
+.evTrack div {height:100%;background:var(--gold);border-radius:6px}
+.evGrid>div+div .evTrack div {background:var(--green)}
+.outcome {border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+.outcome summary {color:var(--gold);font-size:.94rem}
+.outcome summary .evLine {display:inline-grid;width:calc(100% - 22px);color:#edf2fa}
+.evGallery {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin-top:12px}
+.evGallery article {background:#101721;border-radius:12px;padding:15px}
+.evGallery small,.evGallery strong {display:block;margin:6px 0}
+.evGallery img {height:220px}
+@container(max-width:760px){
+ #metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
+ #metrics>div:nth-child(odd){border:0;padding-left:0}
+ #metrics>div:last-child {grid-column:1/-1;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+}
+@media(max-width:1020px){.evGrid{grid-template-columns:100%;gap:18px}}
+@media(max-width:420px){nav button[data-page=stats]{font-size:.56rem}.evLine{gap:5px}}

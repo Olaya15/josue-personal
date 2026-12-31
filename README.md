@@ -72,3 +72,11 @@ RPG, frecuencia mensual, reprogramación entre fechas y reconciliación de cambi
 Las horas se registran desde las actividades de Hoy. En Metas se guarda una reflexión diaria y se puede programar la siguiente revisión. Para adjuntar una foto por revisión, ejecuta [004_review_photos.sql](supabase/migrations/004_review_photos.sql) después de 003. La foto se comprime a JPEG en el dispositivo y se guarda con los mismos permisos que la reflexión. Reemplaza la anterior del día. Las fotos se descargan junto con las revisiones e integran el respaldo JSON, por lo que conviene protegerlo y vigilar el espacio del plan gratuito.
 
 En Rutina → Ver archivadas, las actividades de una meta lograda indican su origen. Reasignar cambia el vínculo de la rutina. Reutilizar crea una copia de una práctica antigua que estaba integrada en la propia meta. Reabrir la meta recupera su programación original, así que revisa posibles duplicados si creaste una copia.
+
+## Evolución
+
+Elige 7 días, 30 días o mes. SER muestra cumplimiento por día y hora programada de Ciudad de México, tendencia y entradas guardadas del diario. HACER agrupa tiempo por área, meta y actividad. TENER permite comparar revisiones, fotos e indicadores del periodo. Panorama anual conserva el historial por actividad.
+
+Los cálculos usan solo registros disponibles. Las omisiones, días futuros y pendientes de hoy cuya hora aún no llega quedan fuera. Los días activos cuentan al menos una actividad completada. Los cambios se comparan con el periodo anterior cuando ambos tienen actividad evaluable. Las observaciones sobre horarios requieren tres días por franja. La duración registrada puede proceder del horario o de una corrección manual. Las prácticas antiguas usan el horario vigente y el plan puede estar incompleto. El tiempo solapado se suma por actividad.
+
+Solo para indicadores numéricos, ejecuta una vez [005_review_indicators.sql](supabase/migrations/005_review_indicators.sql) después del SQL 004. En Metas → Revisar avance escribe hasta ocho líneas como `Distancia (km) = 3,5`. Mantén el nombre y la unidad en la siguiente revisión para ver la comparación. Las fotos y los indicadores siguen las políticas de privacidad de la revisión.

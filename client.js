@@ -14,7 +14,7 @@ export function recoveryAuth() {
       detectSessionInUrl(callback, params) {
         // El SDK ya leyó el fragmento. Retirarlo incluso si falla la validación remota.
         history.replaceState(history.state, '', callback.pathname);
-        return params.type === 'recovery';
+        return ['recovery', 'invite', 'signup'].includes(params.type);
       },
     },
   }).auth;

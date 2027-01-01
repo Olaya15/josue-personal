@@ -27,7 +27,7 @@
     </div>
     <div class="access">
       <form id="loginForm" class="authForm" method="post">
-        <div class="eyebrow"><i data-icon="lock"></i> Acceso privado</div>
+        <div class="eyebrow"><i data-icon="lock"></i> Acceso personal</div>
         <h2>Inicia sesión</h2>
         <p>Continúa con tu agenda personal.</p>
         <label for="email">Correo electrónico</label>
@@ -41,10 +41,25 @@
         <div id="loginError" role="alert"></div>
         <div id="loginStatus" role="status"></div>
         <button class="authLink" type="button" id="forgotPassword" disabled>¿Olvidaste tu contraseña?</button>
+        <button class="authLink" type="button" id="createAccount" disabled>Crear cuenta</button>
         <noscript>Activa JavaScript para iniciar sesión.</noscript>
       </form>
+      <form id="signupForm" class="authForm" method="post" hidden>
+        <div class="eyebrow">Proyecto Ascenso</div>
+        <h2>Crea tu cuenta</h2>
+        <p>Confirma tu correo para empezar tu agenda personal.</p>
+        <label for="signupEmail">Correo electrónico</label>
+        <input id="signupEmail" type="email" autocomplete="username" required autocapitalize="none" placeholder="tu@correo.com">
+        <label for="signupPassword">Contraseña</label>
+        <input id="signupPassword" type="password" autocomplete="new-password" minlength="8" required placeholder="Al menos 8 caracteres">
+        <label for="signupConfirm">Confirma tu contraseña</label>
+        <input id="signupConfirm" type="password" autocomplete="new-password" minlength="8" required>
+        <button class="primary" id="signupSubmit" type="submit">Crear cuenta <i data-icon="arrow"></i></button>
+        <div id="signupError" role="alert"></div>
+        <button class="authLink" id="signupBack" type="button">Ya tengo cuenta · Iniciar sesión</button>
+      </form>
       <form id="recoveryForm" class="authForm" method="post" hidden>
-        <div class="eyebrow"><i data-icon="lock"></i> Acceso privado</div>
+        <div class="eyebrow"><i data-icon="lock"></i> Acceso personal</div>
         <h2>Recupera tu acceso</h2>
         <p>Escribe el correo de tu cuenta para recibir un enlace de recuperación.</p>
         <label for="recoveryEmail">Correo electrónico</label>
@@ -56,7 +71,7 @@
       </form>
       <p id="checkingLink" role="status" hidden>Verificando el enlace…</p>
       <form id="resetForm" class="authForm" method="post" hidden>
-        <div class="eyebrow"><i data-icon="lock"></i> Acceso privado</div>
+        <div class="eyebrow"><i data-icon="lock"></i> Acceso personal</div>
         <h2>Nueva contraseña</h2>
         <p>Usa al menos 8 caracteres y una contraseña que no utilices en otro sitio.</p>
         <label for="newPassword">Nueva contraseña</label>

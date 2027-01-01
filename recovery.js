@@ -6,7 +6,7 @@ const confirmation = 'Si el correo está registrado, recibirás un enlace. Revis
 const waitMessage = 'Espera unos minutos antes de solicitar otro enlace.';
 
 function show(id) {
-  for (const section of ['loginForm', 'recoveryForm', 'checkingLink', 'resetForm']) {
+  for (const section of ['loginForm', 'signupForm', 'recoveryForm', 'checkingLink', 'resetForm']) {
     $(section).hidden = section !== id;
   }
 }
@@ -72,6 +72,7 @@ export async function setupRecovery(connectLogin) {
   let auth;
   let connected = false;
   function login(message = '') {
+    $('signupForm').reset();
     $('resetForm').reset();
     $('recoveryForm').reset();
     show('loginForm');
@@ -90,6 +91,52 @@ export async function setupRecovery(connectLogin) {
     await temporary.signOut({ scope: 'local' }).catch(() => {});
   }
 
+  $('createAccount').onclick = () => {
+    $('password').value = '';
+    $('password').type = 'password';
+    $('reveal').setAttribute('aria-label', 'Mostrar contraseña');
+    $('loginError').textContent = $('signupError').textContent = '';
+    $('signupEmail').value = $('email').value.trim();
+    show('signupForm');
+    $('signupEmail').focus();
+  };
+  function returnFromSignup(message) {
+    $('email').value = $('signupEmail').value.trim();
+    login(message);
+    $('password').focus();
+  }
+  $('signupBack').onclick = () => returnFromSignup('');
+  $('signupForm').onsubmit = async (event) => {
+    event.preventDefault();
+    if ($('signupSubmit').disabled) return;
+    const password = $('signupPassword').value;
+    const warning = $('signupError');
+    if (password !== $('signupConfirm').value) {
+      warning.textContent = 'Las contraseñas no coinciden.';
+      return $('signupConfirm').focus();
+    }
+    warning.textContent = '';
+    $('signupSubmit').disabled = $('signupBack').disabled = true;
+    const notice = 'Si tu correo admite el registro, recibirás un enlace de confirmación. Revisa también la carpeta de spam. Si ya tienes cuenta, inicia sesión.';
+    try {
+      const { error } = await db.auth.signUp({
+        email: $('signupEmail').value.trim(),
+        password,
+        options: { emailRedirectTo: new URL('./', location.href).href },
+      });
+      if (error && !['email_exists', 'user_already_exists'].includes(error.code)) throw error;
+      returnFromSignup(notice);
+    } catch (err) {
+      warning.textContent = err.status === 429 ? waitMessage : {
+        signup_disabled: 'El registro de cuentas está desactivado por el momento.',
+        weak_password: 'Elige una contraseña más segura. Combina letras, números y símbolos.',
+        email_address_invalid: 'Revisa la dirección de correo.',
+      }[err.code] || 'No se pudo crear la cuenta. Inténtalo más tarde.';
+    } finally {
+      $('signupSubmit').disabled = $('signupBack').disabled = false;
+    }
+  };
+
   $('forgotPassword').onclick = () => requestLink();
   $('recoveryForm').onsubmit = sendLink;
   $('backToLogin').onclick = () => {
@@ -104,6 +151,7 @@ export async function setupRecovery(connectLogin) {
     (part) => new URLSearchParams(part).get('error_code') === 'otp_expired',
   );
   show('checkingLink');
+  const type = new URLSearchParams(location.hash.slice(1)).get('type');
   auth = recoveryAuth();
   const { data, error } = await auth.getSession();
   if (error || !data.session) {
@@ -112,6 +160,14 @@ export async function setupRecovery(connectLogin) {
       'No pudimos verificar el enlace. Comprueba tu conexión o solicita uno nuevo.');
   }
 
+  if (type === 'signup') {
+    await endRecovery();
+    return login('Correo confirmado. Inicia sesión con tu contraseña.');
+  }
+  if (type === 'invite') {
+    $('resetForm').querySelector('h2').textContent = 'Activa tu cuenta';
+    $('savePassword').textContent = 'Crear contraseña';
+  }
   $('cancelReset').onclick = async () => {
     if (!auth) return;
     $('savePassword').disabled = true;

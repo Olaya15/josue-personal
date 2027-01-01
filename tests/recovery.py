@@ -25,6 +25,14 @@ class RecoveryBackend(Backend):
             self.agenda = True
             return route.abort()
         headers = {"access-control-allow-origin": request.headers["origin"]}
+        if url.path == "/auth/v1/signup" and request.method == "POST":
+            assert request.post_data_json["email"] == EMAIL
+            assert parse_qs(url.query)["redirect_to"] == [BASE_URL]
+            self.requests.append("signup")
+            if self.failure:
+                code, status = self.failure
+                return route.fulfill(headers=headers, status=status, json={"error_code": code})
+            return route.fulfill(headers=headers, json=self.user)
         if url.path == "/auth/v1/recover" and request.method == "POST":
             self.requests.append((request.post_data_json["email"], parse_qs(url.query).get("redirect_to")))
             if self.failure:
@@ -176,9 +184,34 @@ def exercise(browser, width):
     assert not new.input_value()
     assert backend.updates == 2
     private(page, backend)
+    page.click("#createAccount")
+    fits(page)
+    page.fill("#signupEmail", EMAIL)
+    password = uuid4().hex
+    page.fill("#signupPassword", password)
+    page.fill("#signupConfirm", uuid4().hex)
+    page.click("#signupSubmit")
+    expect(page.locator("#signupError")).to_contain_text("coinciden")
+    assert "signup" not in backend.requests
+    page.fill("#signupConfirm", password)
+    backend.failure = ("signup_disabled", 422)
+    page.click("#signupSubmit")
+    expect(page.locator("#signupError")).to_contain_text("desactivado")
+    backend.failure = None
+    page.click("#signupSubmit")
+    expect(page.locator("#loginStatus")).to_contain_text("confirmación")
+    expect(page.locator("#signupPassword")).to_have_value("")
+    private(page,backend)
+    page.goto(backend.link().replace("#", "?registro=1#").replace("type=recovery", "type=signup"))
+    expect(page.locator("#loginStatus")).to_contain_text("Correo confirmado")
+    assert not urlsplit(page.url).fragment
+    private(page,backend)
+    page.goto(backend.link().replace("#", "?alta=1#").replace("type=recovery", "type=invite"))
+    expect(page.locator("#resetForm")).to_contain_text("Activa tu cuenta")
+    private(page,backend)
     assert not errors, errors
     context.close()
-    print(f"OK · {width}px · solicitud, enlace, cambio, sesión aislada y enlace vencido")
+    print(f"OK · {width}px · registro, confirmación, invitación, recuperación y sesión aislada")
 
 
 if __name__ == "__main__":

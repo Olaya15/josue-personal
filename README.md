@@ -4,7 +4,7 @@ Agenda personal en español para móvil y escritorio. Sitio estático en GitHub 
 
 ## Uso diario
 
-1. Inicia sesión con tu cuenta existente. Pulsa tu avatar para elegir el nombre del saludo.
+1. Pulsa **Crear cuenta**, confirma tu correo e inicia sesión. Pulsa tu avatar para elegir el nombre del saludo.
 2. En **Rutina**, añade una actividad, su horario y los días en que se repite. Puedes editar, archivar y reactivar. Las instancias ya registradas se conservan.
 3. En **Hoy**, elige **La hice** o **No la hice**. Pulsa de nuevo para desmarcar. Cada toque actualiza la pantalla y guarda el cambio. Si falla, se revierte el indicador y se muestra un aviso. Pulsa **Actualizar** para consultar el servidor.
 4. Abre **Semana** o toca una fecha de **Progreso** para consultar la agenda correspondiente. Las fechas futuras son una previsión.
@@ -59,7 +59,7 @@ python3 tests/pwa.py
 
 ## Antes de publicar
 
-1. En Supabase, revisa **Authentication → Sign In / Providers → Allow new users to sign up** y desactiva el registro público. No incluyas secretos ni claves administrativas en el sitio.
+1. En Supabase, revisa **Authentication → Sign In / Providers → Allow new users to sign up** y activa el registro público únicamente con **Confirm email** habilitado. Para enviar confirmaciones a usuarios externos configura SMTP propio en Authentication. El servicio predeterminado de Supabase restringe el envío a miembros del equipo. Comprueba la entrega antes de difundir el enlace. No incluyas secretos ni claves administrativas en el sitio.
 2. Ejecuta [el informe de solo lectura](supabase/verify.sql) en el editor SQL. Comprueba columnas y tipos, índices únicos, RLS en las cinco tablas, roles y políticas de lectura y escritura por propietario con `auth.uid() = user_id`. Verifica también que un usuario no pueda enlazar sus registros con actividades ajenas. Los filtros del cliente son una protección adicional.
 3. El esquema inicial admite el seguimiento diario. Solo si el informe confirma compatibilidad y se desea habilitar los nueve pilares y límites de vigencia, revisa y aplica la [migración opcional](supabase/migrations/001_routine_options.sql) en una transacción. Abre una sesión nueva para detectar las columnas. No se cambian permisos ni políticas. Se puede definir una ocurrencia única haciendo coincidir inicio, fin y día de la semana.
 4. Ejecuta la comprobación pública. En un proyecto de prueba equivalente, verifica con dos cuentas independientes que cada una puede guardar y recargar su actividad y nota. Con el token de usuario gestionado por cada sesión, verifica por la API que leer o modificar filas de la otra devuelve cero filas o una denegación y que insertar a nombre de la otra falla. Confirma desde la cuenta propietaria que nada cambió. No uses datos personales para probar.

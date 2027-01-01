@@ -1019,9 +1019,11 @@ function session(next) {
   $('reveal').setAttribute('aria-label', 'Mostrar contraseña');
   $('loginError').textContent = '';
   $('enter').disabled = false;
-  $('forgotPassword').disabled = false;
+  $('createAccount').disabled = $('forgotPassword').disabled = false;
   if (user) {
     $('loginStatus').textContent = '';
+    $('signupForm').reset();
+    $('signupForm').hidden = true;
     $('recoveryForm').reset();
     $('recoveryForm').hidden = true;
     $('loginForm').hidden = false;
@@ -1074,7 +1076,7 @@ $('reveal').onclick = () => {
 $('loginForm').onsubmit = async (e) => {
   e.preventDefault();
   $('enter').disabled = true;
-  $('forgotPassword').disabled = true;
+  $('createAccount').disabled = $('forgotPassword').disabled = true;
   $('loginStatus').textContent = '';
   $('loginError').textContent = '';
   try {
@@ -1085,13 +1087,15 @@ $('loginForm').onsubmit = async (e) => {
     if (error) throw error;
   } catch (err) {
     $('loginError').textContent =
-      err.code === 'invalid_credentials'
-        ? 'Revisa tu correo y contraseña.'
-        : 'No se pudo iniciar sesión. Comprueba tu conexión y vuelve a intentarlo.';
+      err.code === 'email_not_confirmed'
+        ? 'Confirma tu correo antes de iniciar sesión. Revisa también la carpeta de spam.'
+        : err.code === 'invalid_credentials'
+          ? 'Revisa tu correo y contraseña.'
+          : 'No se pudo iniciar sesión. Comprueba tu conexión y vuelve a intentarlo.';
   } finally {
     $('password').value = '';
     $('enter').disabled = false;
-    $('forgotPassword').disabled = false;
+    $('createAccount').disabled = $('forgotPassword').disabled = false;
   }
 };
 $('logout').onclick = async () => {
